@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -17,13 +18,17 @@ from services.store import get_package, save_package, save_script
 from services.task_service import task_service
 
 # 每个阶段的模拟耗时（秒）。真实实现里这些时间由检索和模型调用决定。
-STAGE_DELAY = {
+_BASE_DELAY = {
     "retrieving": 0.8,
     "extracting": 1.0,
     "building_knowledge": 0.7,
     "generating_script": 0.7,
     "generating_audio": 0.4,
 }
+
+# 测试时设 MOCK_DELAY_SCALE=0 让流程瞬间跑完
+_SCALE = float(os.environ.get("MOCK_DELAY_SCALE", "1"))
+STAGE_DELAY = {k: v * _SCALE for k, v in _BASE_DELAY.items()}
 
 # 阶段 → 落 Trace 时的细化名称（前端技术抽屉里显示更专业）
 STAGE_TRACE_NAME = {
@@ -38,6 +43,8 @@ STAGE_TRACE_NAME = {
 def _sleep(task_id: str, stage: str) -> bool:
     """模拟耗时，期间允许被取消。返回 False 表示已取消。"""
     total = STAGE_DELAY.get(stage, 0.5)
+    if total <= 0:
+        return not task_service.is_cancelled(task_id)
     step = 0.1
     elapsed = 0.0
     while elapsed < total:

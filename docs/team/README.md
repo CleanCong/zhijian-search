@@ -35,12 +35,27 @@ B-任务书.md       B 的目录、10 个任务、开发顺序、不能踩的坑
 未实现：claim_extractor(A)、script_generator(B)、api/storage(C)
 ```
 
-## 两处变更需要注意
+## 技术栈（2026-11-29 最终确认）
 
-| 变更 | 影响 |
+| 层 | 选型 |
 |---|---|
-| 前端**不重写为 React**，沿用原生 JS | 与 `docs/design/01-architecture.md` 原方案不同，以后者为准已修正 |
-| 公共模型沿用 `backend/models/`，不改名为 `schemas/` | 避免大规模改 import |
+| 前端 | **React 18 + Vite + TypeScript** |
+| 后端 | FastAPI + Pydantic |
+| 数据库 | SQLite（WAL） |
+| LLM | DeepSeek |
+| 部署 | 阿里云 ECS + systemd |
+
+## 三条新增的工程约束
+
+| 约束 | 原因 |
+|---|---|
+| TS 类型从 OpenAPI 生成，不手工维护 | 手写一套 interface = 第二个真相源，后端改字段前端编译不报错 |
+| C 分担前端脚手架（API client / 类型生成 / proxy / 生产挂载） | B 的活变重了，不分工会成为唯一瓶颈 |
+| 生产由 FastAPI 挂载 `frontend/dist`，MVP 不用 react-router | 一个端口，无跨域；上路由就要处理 SPA fallback |
+
+## 一处目录约定
+
+公共模型沿用 `backend/models/`，不按原计划改名为 `schemas/`——避免大规模改 import。
 
 ## 每日同步（15 分钟）
 

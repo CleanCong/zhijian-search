@@ -22,50 +22,57 @@
 
 ## 二、你的目录
 
-### 现状
+### 前端：React + Vite + TypeScript（全新搭建）
 
 ```
-prototype/                    ← 旧版搜索界面（原生 JS，约 900 行）
-├── index.html                含完整样式体系（CSS 变量、移动端适配）
-├── app.js                    API 封装、渲染、交互
-└── 知鉴-Search-演示.html      单文件版
+frontend/
+├── index.html
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+└── src/
+    ├── main.tsx
+    ├── App.tsx
+    ├── types/
+    │   └── api.ts            ← 从 OpenAPI 生成，禁止手工编辑
+    ├── api/
+    │   ├── client.ts         统一请求封装（success/data/error）
+    │   ├── generation.ts
+    │   ├── knowledge.ts
+    │   └── dialogue.ts
+    ├── components/
+    │   ├── player/           Player / Timeline / SceneViewer / PlaybackControls
+    │   ├── knowledge/        ClaimCard / ControversyPanel / EvidencePanel / GlossaryPanel
+    │   ├── dialogue/         QuestionPanel
+    │   └── discovery/        RelatedQuestions
+    ├── pages/                HomePage / ResultPage
+    ├── hooks/                useGeneration / usePlayer
+    └── styles/               global.css / player.css
 ```
 
-**这套东西可以搬，但不要直接在上面改。**
+**不上状态管理框架**，React Hooks + Context 足够。**也不上 react-router**——
+只有两个页面，用状态切换即可（上了路由就要处理 SPA fallback，多一处出错点）。
 
-旧界面是"结论卡 + 材料列表"，新界面是"时间轴播放器"，结构差异太大。硬改会变成一坨。
-
-**建议**：新建 `frontend/`，从 `prototype/` 里搬三样东西——
-1. CSS 变量体系（配色、字号、圆角，已经调过）
-2. `API_BASE` 推导逻辑（含移动端同源处理）
-3. 加载动画的节奏感
-
-其余重写。
-
-### 你要新建的
+### 后端：生成逻辑在你这边，但放在 backend/generation/
 
 ```
 backend/generation/
-├── script_generator.py      ← 知识包 → 三档脚本
-├── scene_generator.py       ← 脚本 → Scene 数组
-├── depth_adapter.py         ← 深度策略（选材与展开方式）
-├── tts_adapter.py           ← 按 Scene 分段合成
-└── audio_manager.py         ← 音频存储 + 时间轴重算
-
-frontend/
-├── index.html
-├── css/
-│   ├── player.css           播放器
-│   └── components.css       来源、术语、关联问题
-└── js/
-    ├── api.js               请求封装（统一 success/data/error）
-    ├── player.js            播放控制
-    ├── timeline.js          时间轴与字幕同步
-    ├── source_panel.js      来源抽屉
-    ├── glossary.js          术语高亮与解释
-    ├── dialogue.js          追问
-    └── app.js               装配
+├── script_generator.py      KnowledgePackage → Script
+├── scene_generator.py       Script → Scene 数组
+├── depth_adapter.py         三档策略
+├── tts_adapter.py           按 Scene 分段合成
+└── audio_manager.py         音频存储 + 时间轴重算
 ```
+
+**生成逻辑绝不能进浏览器**：API Key 会暴露、无法缓存、也无法复用。
+
+### 旧前端怎么处理
+
+`prototype/` 保留，**只作样式参考**（CSS 变量体系、配色已调过）。
+不继续加新功能，也不与 React 混合开发。
+
+**回退版本不是它**——旧版是搜索卡片，产品形态都不同。
+真出问题时的回退是：React 版切到「只播不交互」的简版（关掉追问、术语、关联问题）。
 
 ---
 
@@ -73,35 +80,53 @@ frontend/
 
 | # | 任务 | 交付物 | 验收标准 |
 |---|---|---|---|
-| **B1** | Script Generator | `script_generator.py` | 知识包 → 结构合法的 Script，`end_ms > start_ms` |
-| **B2** | Scene Generator | `scene_generator.py` | 每帧有旁白、字幕、视觉提示、`claim_ids` / `evidence_ids` |
-| **B3** | 深度适配 | `depth_adapter.py` | 三档从**同一份知识包**生成，不重新检索 |
-| **B4** | TTS 适配 | `tts_adapter.py` | 按 Scene 分段，产出 `audio_url` + `audio_duration_ms` |
-| **B5** | 时间轴 | `audio_manager.py` | 用实测音频时长重算，`recalc_timeline()` 幂等 |
-| **B6** | 播放器 | `player.js` `timeline.js` | 播放/暂停/进度/帧切换，字幕与音频对齐（误差 ≤0.5s） |
-| **B7** | 来源展示 | `source_panel.js` | 点开看到：来源名、作者、标题、引用段落、原文链接 |
-| **B8** | 术语交互 | `glossary.js` | 高亮词可点击，弹出释义 |
-| **B9** | 追问 | `dialogue.js` | 返回文字或卡片，**不重新生成讲解** |
-| **B10** | 关联问题 | 前端组件 | 展示 3 个，点击发起新任务 |
+| **B1** | React 项目初始化 | `frontend/` 可跑 | `npm run dev` 正常启动，`npm run build` 能出 `dist/` |
+| **B2** | TypeScript 类型 | `src/types/api.ts` | **从 OpenAPI 生成**，不是手写；`tsc --noEmit` 通过 |
+| **B3** | API Client | `src/api/` | 能调通 C 的接口，统一处理 `success/data/error` |
+| **B4** | 播放器组件 | `components/player/` | Scene 切换、播放暂停、进度控制、字幕跟随 |
+| **B5** | 知识展示组件 | `components/knowledge/` | Claim（含证据状态标记）、争议、来源面板、术语 |
+| **B6** | Script Generator | `backend/generation/script_generator.py` | 一档脚本结构合法，`end_ms > start_ms` |
+| **B7** | Depth Adapter | `depth_adapter.py` | 三档从同一知识包生成，不重新检索 |
+| **B8** | TTS Adapter | `tts_adapter.py` + `audio_manager.py` | 按 Scene 分段，产出 `audio_url` 和实测时长 |
+| **B9** | 追问与关联问题 | `QuestionPanel` + `RelatedQuestions` | 追问返回文字，**不重新生成讲解** |
+| **B10** | 前后端集成 | 全链路 | 用真实 API 数据完整跑通，不依赖 Mock |
 
 ---
 
-## 四、开发顺序（关键：先 Mock）
+## 四、开发顺序（第一天就把架子立起来）
 
 ```
-第 1 天  用假 KnowledgePackage 搭播放器骨架
-         ← 这一步不要等 A。契约已经定死了，你按契约造数据就行
-第 2–3 天 Script/Scene Generator（先出结构，后调质量）
-第 4 天  三档深度适配
+第 1 天  ① React+Vite+TS 初始化，跑通 dev 和 build
+         ② 手造 Mock KnowledgePackage（3 条 Claim / 1 争议 / 2 术语 / 3 关联问题）
+         ③ 播放器页面骨架：能按时间轴切帧、字幕能走
+         ← 这一步不要等 A，契约已经定死了
+
+第 2 天  types/api.ts 生成 + API client + Home/Result 页面切换
+第 3 天  Script/Scene Generator（后端），先出结构
+第 4 天  三档深度适配 + 知识展示组件（Claim / 争议 / 来源）
 第 5 天  TTS 适配 + 时间轴重算
-第 6 天  切真实 API 数据 + 来源/术语展示
-第 7 天  追问 + 关联问题
-第 8 天  音画联调（最容易超时的一步）
+第 6 天  切真实 API 数据 + 术语 + 关联问题
+第 7 天  追问
+第 8 天  音画联调（最容易超时的一天，留足缓冲）
 ```
 
-**为什么第一天不等 A**：契约（`CONTRACTS.md` 第 2.4/2.5 节）已经写死了 KnowledgePackage 和 Script 的字段。你按契约造一份假数据，做出来的播放器等 A 的包一到位就能直接接。
+**为什么第一天不等 A**：`CONTRACTS.md` 已经把 KnowledgePackage 和 Script 的字段写死。
+按契约造假数据，做出来的播放器等 A 的包一到位就能接。等 A 做完再开工，8 天会压成 4 天。
 
-如果等到 A 做完才开工，B 线的 8 天会压成 4 天。
+---
+
+### C 会分担的部分（你主动去要）
+
+为避免你成为唯一瓶颈，下面这些由 C 负责，你需要时直接找他要：
+
+| 内容 | 说明 |
+|---|---|
+| `vite.config.ts` 的 proxy 配置 | 开发时 `/api` 转发到 8000 |
+| 生产挂载 | `backend/main.py` 挂 `frontend/dist` 到 `/app` |
+| `gen:types` 脚本 | `package.json` 里的类型生成命令 |
+| 后端 `/openapi.json` 可访问 | 保证类型生成能跑通 |
+
+**你不要重复做这些**，否则两边各配一套，最后对不上。
 
 ---
 
@@ -210,9 +235,10 @@ illustration / text / diagram / chart / formula / comparison
 
 ## 十、开工第一天
 
-1. 读 `CONTRACTS.md` 第 2.4 / 2.5 节（KnowledgePackage 与 Script 字段）
-2. 手造一份假 KnowledgePackage（3 条 Claim、1 条争议、2 个术语、3 个关联问题）
-3. 用这份假数据把播放器骨架跑起来：能播、能切帧、字幕能走
-4. 截图发群里，让 A 和 C 看看数据格式对不对
+1. 读 `CONTRACTS.md` 第 2.4 / 2.5 节（KnowledgePackage 与 Script 字段）和第 3.1 / 3.2 节（类型生成、路径约定）
+2. `npm create vite@latest frontend -- --template react-ts`，跑通 `npm run dev`
+3. 跟 C 要两样东西：后端 `/openapi.json` 可访问、`gen:types` 脚本
+4. 手造一份假 KnowledgePackage（3 条 Claim、1 条争议、2 个术语、3 个关联问题）
+5. 播放器骨架跑起来：能切帧、字幕能走
 
-**第一天不求好看，只求"能按时间轴动起来"。**
+**第一天不求好看，只求"能按时间轴动起来"，且 `npm run build` 不报错。**

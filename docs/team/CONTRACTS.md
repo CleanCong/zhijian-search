@@ -255,6 +255,64 @@ run_generation(query: str, depth: str) -> GenerationResult
 
 ---
 
+### 3.1 前后端类型同步：从 OpenAPI 生成，不手工维护
+
+```
+后端 Pydantic 模型（唯一真相源）
+    ↓ FastAPI 自动产出 /openapi.json
+    ↓ npx openapi-typescript
+前端 src/types/api.ts（生成物，禁止手工编辑）
+```
+
+**为什么必须自动生成**：手工维护一套 TS interface 等于第二个真相源。
+后端改了字段，前端编译能过、运行时才炸——这正好违背本规范第 2 条铁律。
+
+`frontend/package.json` 里固定两条命令：
+
+```json
+{
+  "scripts": {
+    "gen:types": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/types/api.ts",
+    "check:types": "tsc --noEmit"
+  }
+}
+```
+
+**规则**
+
+| 规则 | 说明 |
+|---|---|
+| `src/types/api.ts` 是生成物 | 禁止手工改、禁止提交时手写的内容 |
+| 业务便利类型单独放 | 例如 `SceneWithAudio`，但必须 `extends` 生成类型，不能重写字段 |
+| 后端改字段后 | 重跑 `npm run gen:types`，前端编译报错即视为契约变更被发现 |
+| PR 检查 | 改过 `backend/models/` 的 PR，必须附上重新生成的 `api.ts` |
+
+### 3.2 开发与生产的路径约定
+
+**开发时**（Vite 5173 + 后端 8000）：
+
+```ts
+// vite.config.ts
+server: {
+  proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true } }
+}
+```
+
+**生产时**（同一端口，沿用现有 `/app` 模式）：
+
+```python
+# backend/main.py
+app.mount("/app", StaticFiles(directory="frontend/dist", html=True), name="web")
+```
+
+| 决定 | 说明 |
+|---|---|
+| 打包产物由 FastAPI 挂载 | 一个端口搞定，不需要额外 nginx，也不会有跨域问题 |
+| **MVP 不使用 react-router** | 只有 Home / Result 两个页面，用状态切换即可。上了路由就要处理 SPA fallback，多一处出错点 |
+| `dist/` 不进 Git | 由 CI 或部署脚本构建 |
+
+> 这条必须先定，否则 B 按"前端独立部署"写、C 按"挂载"配，最后对不上。
+
 ## 4. ID 与格式规范
 
 | 对象 | 前缀 | 示例 |
@@ -355,11 +413,20 @@ main
 | `script_generator` 等 | B | 生成 Script |
 | 前端播放器 | B | 现有 `prototype/` 是旧版搜索界面 |
 | `api/` `storage/` `services/` | C | 全新 |
+| `frontend/`（React + Vite + TS） | B | 全新，从零搭建；`prototype/` 仅作样式参考 |
 
-### 一处需要确认的变更
+### 前端技术路线的最终结论（变更过两次，以此为准）
 
-设计文档（`docs/design/01-architecture.md`）里写的前端是 **React + Vite**，
-本次评审改为 **沿用原生 JavaScript，不重写**。
+| 时间 | 结论 | 原因 |
+|---|---|---|
+| 11-26 设计稿 | React + Vite | 播放器需要组件化与时间轴状态管理 |
+| 11-29 上午 | 改用原生 JS | 顾虑 9–10 天重写风险 |
+| **11-29 下午（最终）** | **React + Vite + TypeScript** | 功能清单已确定（播放器/三档/来源/术语/追问/关联），单文件撑不住；TS 能在编译期暴露契约不一致 |
 
-**原因**：9–10 天里重写前端风险过高，而现有 `prototype/` 已有可用的交互基础。
-这条变更已在本文件生效，`01-architecture.md` 待同步。
+**采用渐进式重写**：`prototype/` 保留作样式参考，不继续加新功能，也不与 React 混合开发。
+
+**三条附加约束**（不加会返工）：
+
+1. TS 类型从 OpenAPI 生成，不手工维护（见 3.1）
+2. C 分担前端脚手架：API client、类型生成脚本、Vite proxy、生产挂载配置
+3. 生产路径定为 FastAPI 挂载 `dist/`，MVP 不用 react-router（见 3.2）

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 VisualType = Literal["illustration", "text", "diagram", "chart", "formula", "comparison"]
 
@@ -43,6 +43,9 @@ VISUAL_LABELS = {
 
 class Visual(BaseModel):
     """一个 Scene 的画面。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     type: VisualType = "text"
     description: str = ""
@@ -63,6 +66,9 @@ class Visual(BaseModel):
 
 class Scene(BaseModel):
     """播放器的一帧。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     scene_id: str
     # 逻辑播放顺序，从 0 开始、同 Script 内唯一。
@@ -98,6 +104,9 @@ class Scene(BaseModel):
 
 class Script(BaseModel):
     """一份完整讲解脚本（对应一个深度）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     schema_version: str = "1.0"
     script_id: str

@@ -1,111 +1,86 @@
-"""知鉴 Search 后端入口。
+"""Vibe 科普大赏 API 入口。
 
-跑法：
-    cd backend
-    uvicorn main:app --reload --port 8000
+旧版「知鉴 Search」的 /api/search 已移除，重心放在新方案。
+旧代码（pipeline.py / merge.py / filters.py）保留在仓库里，
+阶段 4 接检索时会复用其中的 zhihu 封装与判据。
 
-接口：
-    GET  /              健康检查，前端启动时用它判断后端在不在
-    POST /api/search    主接口
+启动：
+    uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
-约定（给前端）：
-    · 只返回 JSON，不返回 HTML
-    · 任何失败都返回 200 + mode=degraded，不返回 5xx
-      （官方提交检查第 7 条：接口失败、额度耗尽、空数据都要有真实提示）
+文档：
+    /docs          Swagger UI
+    /openapi.json  给前端生成 TS 类型用
 """
 
 from __future__ import annotations
 
-import traceback
-from typing import Any
-
+import uuid
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-import cache
-import pipeline
+from api.errors import (
+    ApiException,
+    api_exception_handler,
+    http_exception_handler,
+    unhandled_exception_handler,
+    validation_exception_handler,
+)
+from api.routes import discovery, generation, health, knowledge
 
-app = FastAPI(title="知鉴 Search API", version="0.1.0")
+app = FastAPI(
+    title="Vibe 科普大赏 API",
+    version="1.0.0",
+    description="把社区里零散、矛盾、夹带营销的内容，整理成有依据、有争议、有边界的知识结构。",
+)
 
-# 本地开发与静态页面（file:// 或另一个端口）都会跨域，先全放开。
-# 上线后如无必要，可以收紧到具体域名。
+API_PREFIX = "/api/v1"
+FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+
+
+@app.middleware("http")
+async def attach_request_id(request: Request, call_next):
+    """每个请求都有 request_id，出错时前端能把它贴给后端排查。"""
+    rid = request.headers.get("X-Request-Id") or f"req_{uuid.uuid4().hex[:8]}"
+    request.state.request_id = rid
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = rid
+    return response
+
+
+# 开发期允许 Vite 直接访问（生产走同源挂载，不需要跨域）
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+app.add_exception_handler(ApiException, api_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
-class SearchOptions(BaseModel):
-    filter_ad: bool = True
-    include_baseline: bool = True
-    time_window_days: int = 0
-
-
-class SearchRequest(BaseModel):
-    query: str = Field(default="", description="用户原话")
-    options: SearchOptions = Field(default_factory=SearchOptions)
+app.include_router(health.router, prefix=API_PREFIX)
+app.include_router(generation.router, prefix=API_PREFIX)
+app.include_router(knowledge.router, prefix=API_PREFIX)
+app.include_router(discovery.router, prefix=API_PREFIX)
 
 
 @app.get("/")
-def health() -> dict[str, Any]:
-    """健康检查。前端用它决定显示「真实检索」还是「演示数据」。"""
+def root():
     return {
-        "ok": True,
-        "service": "zhijian-search",
-        "mode": "real",
-        "cached_queries": len(list(cache.CACHE_DIR.glob("*.json"))) if cache.CACHE_DIR.exists() else 0,
+        "service": "vibe-science",
+        "docs": "/docs",
+        "api": API_PREFIX,
+        "frontend": "/app" if FRONTEND_DIST.exists() else "未构建（npm run build 后生效）",
     }
 
 
-@app.post("/api/search")
-def search(body: SearchRequest) -> dict[str, Any]:
-    try:
-        return pipeline.run(body.query, body.options.model_dump())
-    except Exception as exc:  # noqa: BLE001
-        # 兜底：绝不让前端看到 500。有缓存就返回缓存，没有就返回空态。
-        traceback.print_exc()
-        fallback = cache.latest_any()
-        if fallback:
-            fallback["mode"] = "degraded"
-            fallback["degraded_reason"] = f"这次没跑通（{type(exc).__name__}），先给你看上一次的结果"
-            return fallback
-        return {
-            "query": body.query,
-            "intent": "general",
-            "intent_label": "综合探索",
-            "mode": "degraded",
-            "degraded_reason": f"服务出了点问题（{type(exc).__name__}），暂时没有可用结果",
-            "answers": [],
-            "cards": [],
-            "matrices": [],
-            "trace": [],
-            "errors": [str(exc)],
-            "stats": {"recalled": 0, "unique": 0, "after_freshness": 0, "hidden": 0, "kept": 0},
-        }
-
-
-# 同一个端口同时提供前端页面。这样只暴露一个端口就够，
-# 部署时不需要额外的 nginx，临时做公网演示也只需要一条隧道。
-_STATIC_DIR = Path(__file__).with_name("static")
-if _STATIC_DIR.exists():
-    app.mount("/app", StaticFiles(directory=_STATIC_DIR, html=True), name="app")
-
-
-@app.get("/api/cache/clear")
-def clear_cache() -> dict[str, Any]:
-    """调试用：清空缓存，强制重新检索。"""
-    removed = 0
-    if cache.CACHE_DIR.exists():
-        for path in cache.CACHE_DIR.glob("*.json"):
-            try:
-                path.unlink()
-                removed += 1
-            except OSError:
-                pass
-    return {"ok": True, "removed": removed}
+# 生产：前端打包产物挂同一端口，避免跨域与额外 nginx
+if FRONTEND_DIST.exists():
+    app.mount("/app", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")

@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SourceType = Literal["zhihu", "web", "paper", "official", "zhihu_direct_answer"]
 ContentType = Literal["answer_excerpt", "search_snippet", "web_snippet", "summary", "direct_answer"]
@@ -49,6 +49,9 @@ SOURCE_LABELS = {
 
 class Evidence(BaseModel):
     """一条来源材料。一次性构建，之后只读。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     evidence_id: str
     source_type: SourceType

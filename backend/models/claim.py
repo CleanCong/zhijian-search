@@ -30,7 +30,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from models.evidence import Evidence
 
@@ -59,6 +59,9 @@ _NON_INDEPENDENT_SOURCES = {"zhihu_direct_answer"}
 
 class Claim(BaseModel):
     """一条可被证据支持或反驳的原子主张。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     claim_id: str
     claim_text: str
@@ -257,6 +260,17 @@ class ClaimEvidence(BaseModel):
     只有 accepted 才参与 Claim 状态计算。低置信度的 refutes 不能直接把
     知识包标成争议——一次误判就会让整个结论变味。
     """
+    """一条 Claim 与一条 Evidence 之间的关系。
+
+    confidence 是「这条关系判断有多可信」，不是「这个 Claim 有多可信」。
+    两者不要混用——关系判断错了，事实判断自然会错，但它们是两个层级的量。
+
+    review_status 区分「模型说了什么」和「最终采信什么」：
+    只有 accepted 才参与 Claim 状态计算。低置信度的 refutes 不能直接把
+    知识包标成争议——一次误判就会让整个结论变味。
+    """
+    model_config = ConfigDict(extra="forbid")
+
 
     claim_id: str
     evidence_id: str

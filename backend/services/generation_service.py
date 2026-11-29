@@ -1,0 +1,98 @@
+"""生成编排：串起 检索 → 知识包 → 脚本。
+
+阶段 0–2 用 Mock 数据，但**流程、状态机、异常处理都是真的**。
+等 A 和 B 交付后，只替换 build_mock_package / build_mock_script 两处调用。
+
+跑在后台线程里，接口立即返回 task_id。
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+
+from api.errors import GENERATION_FAILED
+from services.mock_data import build_mock_package, build_mock_script
+from services.store import get_package, save_package, save_script
+from services.task_service import task_service
+
+# 每个阶段的模拟耗时（秒）。真实实现里这些时间由检索和模型调用决定。
+STAGE_DELAY = {
+    "retrieving": 0.8,
+    "extracting": 1.0,
+    "building_knowledge": 0.7,
+    "generating_script": 0.7,
+    "generating_audio": 0.4,
+}
+
+# 阶段 → 落 Trace 时的细化名称（前端技术抽屉里显示更专业）
+STAGE_TRACE_NAME = {
+    "retrieving": "retrieval",
+    "extracting": "claim_extraction",
+    "building_knowledge": "knowledge_building",
+    "generating_script": "script_generation",
+    "generating_audio": "tts_generation",
+}
+
+
+def _sleep(task_id: str, stage: str) -> bool:
+    """模拟耗时，期间允许被取消。返回 False 表示已取消。"""
+    total = STAGE_DELAY.get(stage, 0.5)
+    step = 0.1
+    elapsed = 0.0
+    while elapsed < total:
+        if task_service.is_cancelled(task_id):
+            return False
+        time.sleep(step)
+        elapsed += step
+    return True
+
+
+def run_generation(task_id: str, query: str, depth: str) -> None:
+    """完整生成流程。任何异常都转成 failed 状态，不向外抛。"""
+    try:
+        for stage in ["retrieving", "extracting", "building_knowledge",
+                      "generating_script", "generating_audio"]:
+            if not task_service.enter_stage(task_id, stage):
+                return                      # 已取消
+            t0 = time.perf_counter()
+
+            if not _sleep(task_id, stage):
+                return
+
+            # 产出数据：Mock 阶段在对应阶段生成
+            if stage == "building_knowledge":
+                pkg = build_mock_package(query)
+                save_package(pkg)
+                task_service.set_fields(task_id, package_id=pkg.package_id)
+            if stage == "generating_script":
+                pkg_id = task_service.get(task_id).package_id
+                pkg = get_package(pkg_id) if pkg_id else None
+                if pkg is None:
+                    raise RuntimeError("知识包缺失，无法生成脚本")
+                script = build_mock_script(pkg, depth)
+                save_script(script)
+                task_service.set_fields(task_id, script_id=script.script_id)
+
+            task_service.finish_stage(task_id, int((time.perf_counter() - t0) * 1000))
+
+        task = task_service.get(task_id)
+        pkg_id, script_id = task.package_id, task.script_id
+        task_service.complete(task_id, {
+            "package_id": pkg_id,
+            "script_id": script_id,
+            "depth": depth,
+        })
+    except Exception as exc:                                  # noqa: BLE001
+        task_service.fail(task_id, GENERATION_FAILED, f"{type(exc).__name__}: {exc}")
+
+
+def start_generation(query: str, depth: str) -> str:
+    """创建任务并丢到后台线程。返回 task_id。"""
+    task = task_service.create(query, depth)
+    thread = threading.Thread(
+        target=run_generation, args=(task.task_id, task.query, depth),
+        name=f"gen-{task.task_id}", daemon=True,
+    )
+    thread.start()
+    return task.task_id

@@ -28,7 +28,7 @@ from typing import Literal
 import hashlib
 import re
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from models.claim import Claim, ClaimEvidence, apply_claim_evidence, evaluate_claim_evidence
 from models.evidence import Evidence
@@ -44,6 +44,14 @@ class Analogy(BaseModel):
     mappings 说清两端怎么对应，limitations 说清在哪里不成立。
     例如「手伸出车窗感受气流」可以类比升力，但代表不了机翼周围的三维流场。
     """
+    """核心类比。
+
+    结构化而不是一段字符串，是因为类比最容易误导人：
+    mappings 说清两端怎么对应，limitations 说清在哪里不成立。
+    例如「手伸出车窗感受气流」可以类比升力，但代表不了机翼周围的三维流场。
+    """
+    model_config = ConfigDict(extra="forbid")
+
 
     title: str
     source_domain: str = ""              # 借用的领域，如「手伸出车窗」
@@ -57,9 +65,12 @@ class Analogy(BaseModel):
 class GlossaryItem(BaseModel):
     """术语表条目。"""
 
+    model_config = ConfigDict(extra="forbid")
+
+
     term: str
     definition: str
-    claim_id: str | None = None
+    related_claim_ids: list[str] = Field(default_factory=list)
 
 
 class RelatedQuestion(BaseModel):
@@ -67,7 +78,10 @@ class RelatedQuestion(BaseModel):
 
     source 必须标注，否则前端无法区分「模型想的」和「知乎真有人问的」。
     """
+    model_config = ConfigDict(extra="forbid")
 
+
+    question_id: str = ""
     question: str
     reason: str = ""
     source: Literal["llm", "zhihu_discovery"] = "llm"
@@ -76,6 +90,9 @@ class RelatedQuestion(BaseModel):
 
 class Viewpoint(BaseModel):
     """争议中的一方立场。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     position: str                        # 这一方的核心主张
     claim_ids: list[str] = Field(default_factory=list)
@@ -88,6 +105,13 @@ class Controversy(BaseModel):
     独立成对象而不是直接读 Claim 的 disputed 状态，是因为
     一个争议主题往往涉及多条 Claim，需要说明「双方到底在争哪一点」。
     """
+    """一处争议：谁和谁对立、争的是什么。
+
+    独立成对象而不是直接读 Claim 的 disputed 状态，是因为
+    一个争议主题往往涉及多条 Claim，需要说明「双方到底在争哪一点」。
+    """
+    model_config = ConfigDict(extra="forbid")
+
 
     controversy_id: str
     title: str
@@ -99,6 +123,9 @@ class Controversy(BaseModel):
 
 class KnowledgePackage(BaseModel):
     """一次生成的知识总成。创建后原则上只读。"""
+
+    model_config = ConfigDict(extra="forbid")
+
 
     schema_version: str = "1.0"
     package_id: str

@@ -602,3 +602,63 @@ def test_fingerprint_detects_relation_change():
     assert c.evidence_status == "disputed"
     assert c.controversy is True
     assert c.refuting_source_count == 1
+
+
+# ---------------- Scene.order 与时间轴的分工 ----------------
+
+def test_recalc_does_not_touch_order():
+    """时间轴重算不能动已确定的播放顺序。"""
+    s = Script(script_id="s", scenes=[
+        Scene(scene_id="a", order=0, audio_duration_ms=3000),
+        Scene(scene_id="b", order=1, audio_duration_ms=2000),
+    ])
+    before = [x.order for x in s.scenes]
+    s.recalc_timeline()
+    assert [x.order for x in s.scenes] == before
+
+
+def test_recalc_fills_order_when_uninitialized():
+    """全为默认 0 视为未初始化，按列表顺序补齐。"""
+    s = Script(script_id="s", scenes=[
+        Scene(scene_id="a", audio_duration_ms=1000),
+        Scene(scene_id="b", audio_duration_ms=2000),
+    ])
+    s.recalc_timeline()
+    assert [x.order for x in s.scenes] == [0, 1]
+    assert [(x.start_ms, x.end_ms) for x in s.scenes] == [(0, 1000), (1000, 3000)]
+
+
+def test_duplicate_order_rejected():
+    s = Script(script_id="s", scenes=[Scene(scene_id="a", order=1), Scene(scene_id="b", order=1)])
+    with pytest.raises(ValueError, match="不合法"):
+        s.recalc_timeline()
+
+
+def test_skipped_order_rejected():
+    s = Script(script_id="s", scenes=[Scene(scene_id="a", order=0), Scene(scene_id="b", order=2)])
+    with pytest.raises(ValueError, match="不合法"):
+        s.recalc_timeline()
+
+
+def test_list_order_must_match_order_field():
+    """列表顺序与 order 不一致时必须报错，不能悄悄算错位时间轴。"""
+    s = Script(script_id="s", scenes=[Scene(scene_id="a", order=1), Scene(scene_id="b", order=0)])
+    with pytest.raises(ValueError, match="normalize_order"):
+        s.recalc_timeline()
+
+
+def test_normalize_order_is_explicit():
+    """只有显式调用才会重排。"""
+    s = Script(script_id="s", scenes=[Scene(scene_id="a", order=1), Scene(scene_id="b", order=0)])
+    s.normalize_order()
+    assert [x.order for x in s.scenes] == [0, 1]
+    s.recalc_timeline()          # 现在能过
+    assert s.total_duration_ms > 0
+
+
+def test_assert_orders_valid_does_not_mutate():
+    """校验函数不能顺手改数据。"""
+    s = Script(script_id="s", scenes=[Scene(scene_id="a", order=1), Scene(scene_id="b", order=0)])
+    with pytest.raises(ValueError):
+        s.assert_orders_valid()
+    assert [x.order for x in s.scenes] == [1, 0]      # 原样不动

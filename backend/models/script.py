@@ -116,7 +116,12 @@ class Script(BaseModel):
 
         没有音频的 Scene 用 narration 字数粗估（每秒约 4.5 字），
         保证播放器在 TTS 未就绪时也能预览。
+
+        **不排序、不改 order**：时间按「列表顺序」累加，而列表顺序必须与
+        order 一致（由 _ensure_orders 保证）。两者不一致会直接报错，
+        而不是悄悄算出一条错位的时间轴。
         """
+        self._ensure_orders()
         cursor = 0
         for s in self.scenes:
             dur = s.audio_duration_ms
@@ -127,6 +132,22 @@ class Script(BaseModel):
             cursor += dur
         self.total_duration_ms = cursor
         return self
+
+    def _ensure_orders(self) -> None:
+        """确保 order 可用，否则报错。
+
+        三种情况：
+        1. 全部为默认值 0（还没初始化）→ 按列表顺序补齐，这是构造期行为
+        2. 已设置且连续、与列表顺序一致 → 通过
+        3. 重复、跳跃、或与列表顺序不符 → 报错，交给人决定怎么排
+        """
+        orders = [x.order for x in self.scenes]
+        if not orders:
+            return
+        if len(orders) > 1 and all(o == 0 for o in orders):
+            self.normalize_order()
+            return
+        self.assert_orders_valid()
 
     def normalize_order(self) -> "Script":
         """按当前列表顺序重排 order，保证 0 起、唯一、递增。
@@ -139,10 +160,17 @@ class Script(BaseModel):
         return self
 
     def assert_orders_valid(self) -> None:
-        """检查 order 是否合法：0 起、唯一、递增。"""
+        """检查 order：从 0 起、无重复、连续递增，且与列表顺序一致。
+
+        只检查，不修改。要重排请显式调用 normalize_order()。
+        """
         orders = [s.order for s in self.scenes]
-        if orders != list(range(len(orders))):
-            raise ValueError(f"Scene.order 不合法：{orders}，应为 0..{len(orders)-1}")
+        expected = list(range(len(orders)))
+        if orders != expected:
+            raise ValueError(
+                f"Scene.order 不合法：{orders}，应为 {expected}。"
+                f"如需按当前列表顺序重排，请显式调用 normalize_order()"
+            )
 
     @property
     def scene_count(self) -> int:

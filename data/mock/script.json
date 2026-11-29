@@ -1,0 +1,272 @@
+{
+ "beginner": {
+  "schema_version": "1.0",
+  "script_id": "sc_mock_beginner",
+  "package_id": "kp_mock_001",
+  "depth": "beginner",
+  "title": "为什么飞机那么重，却能飞起来？",
+  "scenes": [
+   {
+    "scene_id": "scene_001",
+    "order": 0,
+    "start_ms": 0,
+    "end_ms": 5200,
+    "narration": "一架几十吨重的飞机，为什么能飞起来？",
+    "subtitle": "机翼像一只倾斜的手掌，把迎面而来的空气压下去",
+    "visual": {
+     "type": "illustration",
+     "description": "第 1 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "升力"
+    ],
+    "claim_ids": [
+     "cl_001"
+    ],
+    "evidence_ids": [
+     "ev_zh_001"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 5200
+   },
+   {
+    "scene_id": "scene_002",
+    "order": 1,
+    "start_ms": 5200,
+    "end_ms": 10000,
+    "narration": "空气被压下去，机翼就被托起来。",
+    "subtitle": "这就是升力：空气给机翼的反作用力",
+    "visual": {
+     "type": "diagram",
+     "description": "第 2 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [],
+    "claim_ids": [
+     "cl_002"
+    ],
+    "evidence_ids": [
+     "ev_zh_002"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 4800
+   },
+   {
+    "scene_id": "scene_003",
+    "order": 2,
+    "start_ms": 10000,
+    "end_ms": 16100,
+    "narration": "但事情没那么简单。",
+    "subtitle": "伯努利原理只能解释一部分，倒飞时它就不够用了",
+    "visual": {
+     "type": "comparison",
+     "description": "第 3 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "伯努利原理"
+    ],
+    "claim_ids": [
+     "cl_003"
+    ],
+    "evidence_ids": [
+     "ev_zh_003"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 6100
+   }
+  ],
+  "total_duration_ms": 16100,
+  "meta": {}
+ },
+ "advanced": {
+  "schema_version": "1.0",
+  "script_id": "sc_mock_advanced",
+  "package_id": "kp_mock_001",
+  "depth": "advanced",
+  "title": "为什么飞机那么重，却能飞起来？",
+  "scenes": [
+   {
+    "scene_id": "scene_001",
+    "order": 0,
+    "start_ms": 0,
+    "end_ms": 5200,
+    "narration": "升力来自机翼表面的压力分布积分。",
+    "subtitle": "上表面流速快、静压低，下表面压力高，形成合力",
+    "visual": {
+     "type": "illustration",
+     "description": "第 1 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "升力"
+    ],
+    "claim_ids": [
+     "cl_001"
+    ],
+    "evidence_ids": [
+     "ev_zh_001"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 5200
+   },
+   {
+    "scene_id": "scene_002",
+    "order": 1,
+    "start_ms": 5200,
+    "end_ms": 10000,
+    "narration": "从动量角度看，机翼把空气向下偏转，反作用力同样表现为升力。",
+    "subtitle": "两种描述对应同一物理过程",
+    "visual": {
+     "type": "diagram",
+     "description": "第 2 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [],
+    "claim_ids": [
+     "cl_002"
+    ],
+    "evidence_ids": [
+     "ev_zh_002"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 4800
+   },
+   {
+    "scene_id": "scene_003",
+    "order": 2,
+    "start_ms": 10000,
+    "end_ms": 16100,
+    "narration": "单一解释都有边界。",
+    "subtitle": "大迎角下的气流分离、倒飞情形，需要引入环量与涡系概念",
+    "visual": {
+     "type": "comparison",
+     "description": "第 3 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "伯努利原理"
+    ],
+    "claim_ids": [
+     "cl_003"
+    ],
+    "evidence_ids": [
+     "ev_zh_003"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 6100
+   }
+  ],
+  "total_duration_ms": 16100,
+  "meta": {}
+ },
+ "professional": {
+  "schema_version": "1.0",
+  "script_id": "sc_mock_professional",
+  "package_id": "kp_mock_001",
+  "depth": "professional",
+  "title": "为什么飞机那么重，却能飞起来？",
+  "scenes": [
+   {
+    "scene_id": "scene_001",
+    "order": 0,
+    "start_ms": 0,
+    "end_ms": 5200,
+    "narration": "升力系数随迎角增大而上升，直到临界迎角发生失速。",
+    "subtitle": "压力分布与动量输运是同一控制方程的两种积分形式",
+    "visual": {
+     "type": "illustration",
+     "description": "第 1 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "升力"
+    ],
+    "claim_ids": [
+     "cl_001"
+    ],
+    "evidence_ids": [
+     "ev_zh_001"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 5200
+   },
+   {
+    "scene_id": "scene_002",
+    "order": 1,
+    "start_ms": 5200,
+    "end_ms": 10000,
+    "narration": "伯努利方程在定常无粘假设下成立，真实流场需考虑粘性与涡系。",
+    "subtitle": "因此不能把压力差解释当作完整因果链",
+    "visual": {
+     "type": "diagram",
+     "description": "第 2 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [],
+    "claim_ids": [
+     "cl_002"
+    ],
+    "evidence_ids": [
+     "ev_zh_002"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 4800
+   },
+   {
+    "scene_id": "scene_003",
+    "order": 2,
+    "start_ms": 10000,
+    "end_ms": 16100,
+    "narration": "工程上以升力系数曲线与风洞数据为准。",
+    "subtitle": "理论解释用于理解趋势，不用于定量设计",
+    "visual": {
+     "type": "comparison",
+     "description": "第 3 帧示意",
+     "asset_url": null,
+     "data": null,
+     "left": null,
+     "right": null
+    },
+    "highlight_terms": [
+     "伯努利原理"
+    ],
+    "claim_ids": [
+     "cl_003"
+    ],
+    "evidence_ids": [
+     "ev_zh_003"
+    ],
+    "audio_url": null,
+    "audio_duration_ms": 6100
+   }
+  ],
+  "total_duration_ms": 16100,
+  "meta": {}
+ }
+}

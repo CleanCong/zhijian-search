@@ -47,6 +47,8 @@ class Visual(BaseModel):
     type: VisualType = "text"
     description: str = ""
     asset_url: str | None = None
+    # chart 的数值、formula 的表达式等结构化内容
+    data: dict | None = None
     # comparison 类型用左右两栏，其他类型忽略
     left: str | None = None
     right: str | None = None
@@ -63,6 +65,9 @@ class Scene(BaseModel):
     """播放器的一帧。"""
 
     scene_id: str
+    # 逻辑播放顺序，从 0 开始、同 Script 内唯一。
+    # 前端按 order 播，不依赖数组下标 —— 否则插帧/重排就会乱。
+    order: int = 0
     start_ms: int = 0
     end_ms: int = 0
 
@@ -94,6 +99,7 @@ class Scene(BaseModel):
 class Script(BaseModel):
     """一份完整讲解脚本（对应一个深度）。"""
 
+    schema_version: str = "1.0"
     script_id: str
     package_id: str = ""
     depth: Literal["beginner", "advanced", "professional"] = "beginner"
@@ -121,6 +127,22 @@ class Script(BaseModel):
             cursor += dur
         self.total_duration_ms = cursor
         return self
+
+    def normalize_order(self) -> "Script":
+        """按当前列表顺序重排 order，保证 0 起、唯一、递增。
+
+        注意：这是**重建**逻辑顺序，不是保留它。
+        recalc_timeline 只算时间，不动 order —— 顺序的真相由调用方决定。
+        """
+        for i, s in enumerate(self.scenes):
+            s.order = i
+        return self
+
+    def assert_orders_valid(self) -> None:
+        """检查 order 是否合法：0 起、唯一、递增。"""
+        orders = [s.order for s in self.scenes]
+        if orders != list(range(len(orders))):
+            raise ValueError(f"Scene.order 不合法：{orders}，应为 0..{len(orders)-1}")
 
     @property
     def scene_count(self) -> int:

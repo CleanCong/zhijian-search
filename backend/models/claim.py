@@ -65,6 +65,16 @@ class Claim(BaseModel):
     claim_type: ClaimType = "fact"
     explanation: str = ""
 
+    # ---- 命题的限定信息（缺了就会把不同说法混成一条）----
+    topic: str | None = None                # 所属主题，如「飞机升力」
+    scope: str | None = None                # 适用范围，如「常规固定翼飞机巡航」
+    qualifiers: list[str] = Field(default_factory=list)   # 限定条件，如「忽略黏性效应」
+
+    # 抽取来源：这条 Claim 最初是从哪几条材料里抽出来的。
+    # **不等于支持关系** —— 是否支持由 ClaimEvidence 决定。
+    origin_evidence_ids: list[str] = Field(default_factory=list)
+
+    # 冗余视图，真相在 claim_evidences
     evidence_ids: list[str] = Field(default_factory=list)
 
     # 模型自评，仅作参考
@@ -72,6 +82,8 @@ class Claim(BaseModel):
 
     # 代码计算，用于展示与判断
     evidence_status: EvidenceStatus = "insufficient"
+    # 展示置信：真实字段，必须能被 JSON 序列化（property 序列化时拿不到）
+    display_confidence: ModelConfidence = "low"
     independent_source_count: int = 0     # 独立支持来源数
     refuting_source_count: int = 0        # 独立反驳来源数
     controversy: bool = False
@@ -108,17 +120,30 @@ class Claim(BaseModel):
         """只有多来源支持才算「已验证」。模型自信不算。"""
         return self.evidence_status == "supported"
 
-    @property
-    def display_confidence(self) -> str:
-        """展示用置信度：以证据状态为准，模型自信只在证据充分时起点缀作用。"""
-        if self.evidence_status == "insufficient":
+    def expected_display(self) -> str:
+        """按证据状态推导应得的展示置信（供 recompute 与校验共用）。"""
+        if self.evidence_status in ("disputed", "insufficient"):
             return "low"
-        if self.evidence_status == "disputed":
+        if self.evidence_status == "partially_supported":
             return "medium"
-        if self.evidence_status == "supported":
-            return "high"
-        # partially_supported：最多 medium，不会被模型自评抬高
-        return "medium"
+        return self.model_confidence or "medium"
+
+    def recompute_display(self) -> "Claim":
+        """按证据状态计算展示置信。
+
+        规则（2026-11-29 拍板）：
+
+        | evidence_status      | display_confidence        |
+        |----------------------|---------------------------|
+        | disputed             | low                       |
+        | insufficient         | low                       |
+        | partially_supported  | medium（上限）             |
+        | supported            | 按 model_confidence 取     |
+
+        注意：这是**产品展示标签**，不是经统计校准的事实概率。
+        """
+        self.display_confidence = self.expected_display()  # type: ignore[assignment]
+        return self
 
 
 def normalize_claim_text(text: str) -> str:
@@ -170,10 +195,16 @@ def compute_evidence_status(
 
 
 def apply_evidence_status(claim: Claim, evidence_list: list[Evidence]) -> Claim:
-    """就地更新 Claim 的证据状态，返回同对象便于链式调用。"""
+    """就地更新 Claim 的证据状态（旧入口，保留向后兼容）。
+
+    注意：新代码应优先用 apply_claim_evidence（能区分支持/反驳）。
+    这里同样会同步 display_confidence，避免留下不一致状态。
+    """
     status, count = compute_evidence_status(claim, evidence_list)
     claim.evidence_status = status
     claim.independent_source_count = count
+    claim.controversy = status == "disputed"
+    claim.recompute_display()
     return claim
 
 
@@ -383,4 +414,5 @@ def apply_claim_evidence(
     claim.independent_source_count = result["independent_support_count"]
     claim.refuting_source_count = result["independent_refute_count"]
     claim.controversy = result["status"] == "disputed"
+    claim.recompute_display()
     return claim

@@ -17,14 +17,21 @@ from models.claim import (
     ModelConfidence,
     Relation,
 )
-from models.knowledge import KnowledgePackage, Analogy, GlossaryItem, RelatedQuestion
+from models.knowledge import (
+    Analogy,
+    Controversy,
+    GlossaryItem,
+    KnowledgePackage,
+    RelatedQuestion,
+    Viewpoint,
+)
 from models.retrieval import RetrievalPlan, SubQuery, QueryPurpose, DEFAULT_BUDGET
 from models.script import Script, Scene, Visual, VisualType
 
 __all__ = [
     "Evidence", "SourceType", "ContentType",
     "Claim", "ClaimEvidence", "ClaimType", "EvidenceStatus", "ModelConfidence", "Relation",
-    "KnowledgePackage", "Analogy", "GlossaryItem", "RelatedQuestion",
+    "KnowledgePackage", "Analogy", "Controversy", "Viewpoint", "GlossaryItem", "RelatedQuestion",
     "Script", "Scene", "Visual", "VisualType",
     "RetrievalPlan", "SubQuery", "QueryPurpose", "DEFAULT_BUDGET",
 ]

@@ -148,13 +148,15 @@ def test_model_confidence_cannot_upgrade_status():
     """模型说 high，但只有一条来源，展示置信只能是 medium。"""
     c = Claim(claim_id="c", claim_text="某说法", evidence_ids=["e1"],
               model_confidence="high", evidence_status="partially_supported")
-    assert c.display_confidence == "medium"
+    c.recompute_display()
+    assert c.display_confidence == "medium"      # partially 的上限是 medium
     assert c.is_verified is False
 
 
 def test_insufficient_never_high():
     c = Claim(claim_id="c", claim_text="无依据", model_confidence="high",
               evidence_status="insufficient")
+    c.recompute_display()
     assert c.display_confidence == "low"
 
 

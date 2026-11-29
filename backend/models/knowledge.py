@@ -38,10 +38,20 @@ Depth = Literal["beginner", "advanced", "professional"]
 
 
 class Analogy(BaseModel):
-    """核心类比。一段话 + 它想解释的那个点。"""
+    """核心类比。
 
-    text: str
-    explains: str = ""
+    结构化而不是一段字符串，是因为类比最容易误导人：
+    mappings 说清两端怎么对应，limitations 说清在哪里不成立。
+    例如「手伸出车窗感受气流」可以类比升力，但代表不了机翼周围的三维流场。
+    """
+
+    title: str
+    source_domain: str = ""              # 借用的领域，如「手伸出车窗」
+    target_domain: str = ""              # 要解释的对象，如「机翼升力」
+    explanation: str = ""
+    mappings: list[dict[str, str]] = Field(default_factory=list)   # [{"from":..,"to":..}]
+    limitations: list[str] = Field(default_factory=list)           # 类比在哪里不成立
+    related_claim_ids: list[str] = Field(default_factory=list)
 
 
 class GlossaryItem(BaseModel):
@@ -64,17 +74,33 @@ class RelatedQuestion(BaseModel):
     url: str | None = None
 
 
-class Controversy(BaseModel):
-    """一处争议：谁和谁对立、争的是什么。"""
+class Viewpoint(BaseModel):
+    """争议中的一方立场。"""
 
-    summary: str
+    position: str                        # 这一方的核心主张
     claim_ids: list[str] = Field(default_factory=list)
-    sides: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class Controversy(BaseModel):
+    """一处争议：谁和谁对立、争的是什么。
+
+    独立成对象而不是直接读 Claim 的 disputed 状态，是因为
+    一个争议主题往往涉及多条 Claim，需要说明「双方到底在争哪一点」。
+    """
+
+    controversy_id: str
+    title: str
+    description: str = ""
+    claim_ids: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    viewpoints: list[Viewpoint] = Field(default_factory=list)
 
 
 class KnowledgePackage(BaseModel):
     """一次生成的知识总成。创建后原则上只读。"""
 
+    schema_version: str = "1.0"
     package_id: str
     query: str
     depth: Depth = "beginner"
@@ -91,7 +117,7 @@ class KnowledgePackage(BaseModel):
     controversies: list[Controversy] = Field(default_factory=list)
     unresolved_questions: list[str] = Field(default_factory=list)
 
-    analogy: str = ""
+    analogy: Analogy | None = None
     glossary: list[GlossaryItem] = Field(default_factory=list)
     related_questions: list[RelatedQuestion] = Field(default_factory=list)
 
@@ -186,6 +212,14 @@ class KnowledgePackage(BaseModel):
             raise RuntimeError(
                 "finalize 之后 Evidence 或 Claim 引用关系发生变化，状态已过期，请重新 finalize()"
             )
+        # 展示置信必须与证据状态一致：不允许「模型说 high」就悄悄显示 high
+        for c in self.claims:
+            expected = c.expected_display()
+            if c.display_confidence != expected:
+                raise RuntimeError(
+                    f"{c.claim_id} 的 display_confidence={c.display_confidence} "
+                    f"与证据状态 {c.evidence_status} 不符（应为 {expected}）"
+                )
 
     def claim_by_id(self, claim_id: str) -> Claim | None:
         return next((c for c in self.claims if c.claim_id == claim_id), None)

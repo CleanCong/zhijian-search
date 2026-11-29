@@ -78,15 +78,15 @@ class Claim:
     claim_text: str               # 单条断言，不超过 120 字
     claim_type: str               # fact | mechanism | experience | opinion | recommendation
 
-    topic: str | None             # ⬜ 主题（用于聚类与争议分组）
-    scope: str | None             # ⬜ 适用范围（"2000 元档"）
-    qualifiers: list[str]         # ⬜ 限定条件（"南方潮湿地区"）
+    topic: str | None             # ✅ 主题（用于聚类与争议分组）
+    scope: str | None             # ✅ 适用范围（"2000 元档"）
+    qualifiers: list[str]         # ✅ 限定条件（"南方潮湿地区"）
 
-    origin_evidence_ids: list[str]  # ⬜ 抽取自哪几条材料
+    origin_evidence_ids: list[str]  # ✅ 抽取自哪几条材料（**不等于支持关系**）
 
     model_confidence: float | None  # 模型自评，0-1
     evidence_status: str            # 代码计算：insufficient | partially_supported | supported | disputed
-    display_confidence: str         # 代码计算：high | medium | low（前端展示用）
+    display_confidence: str         # ✅ 真实字段（非 property），代码计算，可序列化
     independent_source_count: int   # 独立支持来源数
     refuting_source_count: int      # 独立反驳来源数
 ```
@@ -95,7 +95,17 @@ class Claim:
 
 - `model_confidence` **不决定** `evidence_status`
 - `evidence_status` 只能由 `finalize()` 算
-- `display_confidence` 由代码按证据状态算：`supported→high`，`partially/disputed→medium`，`insufficient→low`
+- `display_confidence` 由代码算，规则如下（2026-11-29 拍板）：
+
+  | evidence_status | display_confidence |
+  |---|---|
+  | `disputed` | **low** |
+  | `insufficient` | **low** |
+  | `partially_supported` | medium（上限） |
+  | `supported` | 按 `model_confidence` 取 |
+
+  `finalize()` 写入，`assert_ready()` 校验一致性——手工篡改会被拦住。
+  **这是展示标签，不是经统计校准的事实概率。**
 - **必须保留限定条件**。`"2000 元档差距不大"` 和 `"差距不大"` 是两个命题
 - **不同限定或相互冲突的命题，不允许为了界面好看而合并**
 
@@ -135,29 +145,29 @@ class ClaimEvidence:
 
 ```python
 class KnowledgePackage:
-    schema_version: str            # ⬜ "1.0"
+    schema_version: str            # ✅ "1.0"
     package_id: str                # kp_0001
     query: str
-    generated_at: str              # ⬜ ISO 8601 带时区
+    generated_at: str              # ⬜ ISO 8601 带时区（待 A 实现）
 
     evidences: list[Evidence]
     claims: list[Claim]
     claim_evidences: list[ClaimEvidence]
 
-    controversies: list[Controversy]     # ⬜ 结构化，当前是简化版
+    controversies: list[Controversy]     # ✅ 结构化
     consensus: list[str]                 # 存 claim_id，不是文本
     unresolved_questions: list[str]
 
-    analogy: Analogy | None        # ⬜ 当前是字符串
+    analogy: Analogy | None        # ✅ 结构化
     glossary: list[GlossaryItem]
     related_questions: list[RelatedQuestion]
 
-    trace_summary: dict            # ⬜ 阶段耗时与统计
+    trace_summary: dict            # ⬜ 阶段耗时与统计（待 C 实现）
     warnings: list[str]            # 悬空引用等异常
 ```
 
 ```python
-class Controversy:                 # ⬜ 待实现
+class Controversy:                 # ✅ 已实现
     controversy_id: str            # ct_0001
     title: str
     description: str
@@ -181,7 +191,7 @@ class Viewpoint:
 
 ```python
 class Script:
-    schema_version: str      # ⬜ "1.0"
+    schema_version: str      # ✅ "1.0"
     script_id: str           # sc_0001
     package_id: str          # 必须能对上某个 KnowledgePackage
     depth: str               # beginner | advanced | professional
@@ -191,7 +201,7 @@ class Script:
 
 class Scene:
     scene_id: str            # scene_001
-    order: int               # ⬜ 播放顺序，防止靠列表下标
+    order: int               # ✅ 从 0 开始、同 Script 内唯一
     start_ms: int
     end_ms: int
     narration: str
@@ -207,7 +217,7 @@ class Visual:
     type: str                # illustration|text|diagram|chart|formula|comparison
     description: str
     asset_url: str | None
-    data: dict | None        # ⬜ chart 的数值、formula 的表达式
+    data: dict | None        # ✅ chart 的数值、formula 的表达式
 ```
 
 **锁定规则**
@@ -312,6 +322,24 @@ app.mount("/app", StaticFiles(directory="frontend/dist", html=True), name="web")
 | `dist/` 不进 Git | 由 CI 或部署脚本构建 |
 
 > 这条必须先定，否则 B 按"前端独立部署"写、C 按"挂载"配，最后对不上。
+
+## 3.3 责任边界
+
+**C 管 Schema，不代表 C 有权单方面改变业务语义。**
+A、B 对字段含义有异议时，必须三人共同确认。
+
+| 公共对象 | Schema 维护 | 数据生产 | 消费方 |
+|---|---|---|---|
+| Evidence | C | C / Normalizer | A、B |
+| Claim | C | **A** | B |
+| ClaimEvidence | C | **A** | B |
+| KnowledgePackage | C | **A** | B |
+| Controversy | C | **A** | B |
+| Analogy | C | **A** | B |
+| Script / Scene | C | **B** | 前端 |
+| API Response | C | **C** | 前端 |
+
+---
 
 ## 4. ID 与格式规范
 

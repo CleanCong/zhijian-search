@@ -6,17 +6,18 @@
 
 | 你是 | 先读 | 再读 |
 |---|---|---|
-| **A**（知识提取与组织） | [`CONTRACTS.md`](./CONTRACTS.md) 第 2 节 | [`A-任务书.md`](./A-任务书.md) |
-| **B**（内容生成与前端） | [`CONTRACTS.md`](./CONTRACTS.md) 第 2.4–2.5 节 | [`B-任务书.md`](./B-任务书.md) |
+| **A**（知识提取与组织） | [`CONTRACTS.md`](./CONTRACTS.md) 第 2 节 · [`CONSTRAINTS.md`](./CONSTRAINTS.md) | [`A-任务书.md`](./A-任务书.md) |
+| **B**（内容生成与前端） | [`CONTRACTS.md`](./CONTRACTS.md) 第 2.4–2.5 节 · [`CONSTRAINTS.md`](./CONSTRAINTS.md) | [`B-任务书.md`](./B-任务书.md) |
 | **C**（后端与集成） | 全部 | — |
 
 **`CONTRACTS.md` 是唯一真相源，不分成两份。**
 如果 A 和 B 各存一份契约，改字段时必然漏改一处——这正是这份规范要避免的事。
 
-## 三份文档的分工
+## 四份文档的分工
 
 ```
-CONTRACTS.md     数据契约、ID 规范、Git 规则、验收标准  ← 三人共用，改动需三人确认
+CONTRACTS.md     数据契约、ID 规范、Git 规则、验收标准  ← 改字段需三人确认
+CONSTRAINTS.md   TTS 选型、LLM 预算、Python 3.10 基线   ← 项目级硬上限
 A-任务书.md       A 的目录、10 个任务、开发顺序、不能踩的坑
 B-任务书.md       B 的目录、10 个任务、开发顺序、不能踩的坑
 ```
@@ -45,9 +46,19 @@ B-任务书.md       B 的目录、10 个任务、开发顺序、不能踩的坑
 | LLM | DeepSeek |
 | 部署 | 阿里云 ECS + systemd |
 
-## 三条新增的工程约束
+## 三条资源硬上限（详见 CONSTRAINTS.md）
 
-| 约束 | 原因 |
+| 约束 | 数字 | 谁负责 |
+|---|---|---|
+| **LLM 调用** | 单次生成 **≤6 次**（Planner 1 + Extractor 2 + Classifier 3） | A 执行，C 记 Trace |
+| **TTS** | 阿里云 CosyVoice v3-flash，Adapter 解耦 | B |
+| **Python** | 3.10 为最低基线，合并前必须过 | C 建环境 |
+
+突破任一项都要三人确认，不允许"先做，集成时再说"。
+
+## 三条工程约定
+
+| 约定 | 原因 |
 |---|---|
 | TS 类型从 OpenAPI 生成，不手工维护 | 手写一套 interface = 第二个真相源，后端改字段前端编译不报错 |
 | C 分担前端脚手架（API client / 类型生成 / proxy / 生产挂载） | B 的活变重了，不分工会成为唯一瓶颈 |

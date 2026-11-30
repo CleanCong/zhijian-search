@@ -35,6 +35,15 @@
 
 `merge_claims` 和 `dedupe_exact` 都必须遵守这条，两个入口不能一个守一个不守。
 
+## 调用顺序约定（重要）
+
+    extract → merge → match
+
+合并会删除重复项、保留其中一个 claim_id。如果先做了 match、
+再来 merge，ClaimEvidence 里指向被删 ID 的引用就会悬空。
+report.id_map 记录了「被删 ID → 保留 ID」的映射，
+万一顺序反了可以据此迁移，但正确做法是按上面的顺序调用。
+
 ## 与 A1 的职责边界
 
     A1 抽取器：允许模型对「明确相同、限定一致」的命题做跨材料归并
@@ -77,6 +86,13 @@ class MergeReport:
     merges: list[dict] = field(default_factory=list)     # 每一次合并的明细
     skipped: list[dict] = field(default_factory=list)    # 相似但因限定不同而保留的
 
+    # 被合并掉的 claim_id → 保留下来的 claim_id。
+    # 合并会删除重复项，如果有任何地方在合并之前引用了这些 ID，
+    # 必须用这张表迁移，否则引用悬空。
+    # 约定：先 extract → merge，再 match，就能避免这个问题；
+    # 这张表是为了万一顺序反了还能救回来。
+    id_map: dict[str, str] = field(default_factory=dict)
+
     def to_dict(self) -> dict:
         return {
             "input_count": self.input_count,
@@ -86,6 +102,7 @@ class MergeReport:
             "removed": self.input_count - self.output_count,
             "merges": self.merges,
             "skipped": self.skipped,
+            "id_map": self.id_map,
         }
 
     def summary_line(self) -> str:
@@ -187,6 +204,7 @@ def merge_claims(claims: list[Claim]) -> tuple[list[Claim], MergeReport]:
             hit.explanation = claim.explanation
 
         report.merge_events += 1
+        report.id_map[claim.claim_id] = hit.claim_id
         if hit.claim_id not in merged_ids:
             merged_ids.add(hit.claim_id)
             report.merged_groups += 1

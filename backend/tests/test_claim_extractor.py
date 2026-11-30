@@ -412,3 +412,35 @@ def test_non_string_scope_rejected():
     claims, rep = extract_claims([ev(0)], llm=llm)
     assert claims == []
     assert rep.invalid_count == 1
+
+
+# ---------------- 第三轮：参数类型与 ID 映射 ----------------
+
+def test_params_must_be_real_integers():
+    """bool 是 int 子类，isinstance(True, int) 为真，必须用 type(x) is int 拦。"""
+    llm = FakeLLM({"claims": [ok_claim()]})
+    for kw in [{"max_calls": True}, {"max_calls": 1.5}, {"batch_size": 10.5}, {"batch_size": True}]:
+        with pytest.raises(ValueError, match="必须是整数"):
+            extract_claims([ev(0)], llm=llm, **kw)
+
+
+def test_merge_report_has_id_map():
+    """合并会删掉重复的 claim_id，id_map 记录映射关系。
+
+    约定调用顺序是 extract → merge → match。
+    如果顺序反了（先 match 后 merge），ClaimEvidence 会指向被删的 ID，
+    这张表是唯一能救回来的东西。
+    """
+    a = mk("c1", "机翼产生升力")
+    b = mk("c2", "机翼产生升力")
+    c = mk("c3", "机翼产生升力")
+    out, rep = merge_claims([a, b, c])
+    assert len(out) == 1
+    assert rep.id_map == {"c2": "c1", "c3": "c1"}
+
+
+def test_id_map_empty_when_no_merge():
+    a = mk("c1", "机翼产生升力")
+    b = mk("c2", "起落架需要检查")
+    _, rep = merge_claims([a, b])
+    assert rep.id_map == {}

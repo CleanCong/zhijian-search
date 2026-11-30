@@ -239,6 +239,14 @@ def extract_claims(
     Returns:
         (Claim 列表, 报告)。失败批次会在报告里记明，不会抛异常。
     """
+    # 先卡类型再卡范围。用 type(x) is int 而不是 isinstance：
+    # Python 里 bool 是 int 的子类，isinstance(True, int) 为真，
+    # max_calls=True 会被当成 1 悄悄通过。
+    if type(max_calls) is not int:
+        raise ValueError(f"max_calls 必须是整数，收到 {type(max_calls).__name__}")
+    if type(batch_size) is not int:
+        raise ValueError(f"batch_size 必须是整数，收到 {type(batch_size).__name__}")
+
     # 预算与批次是项目级约束，调用方不能放大
     if max_calls < 0 or max_calls > MAX_CALLS:
         raise ValueError(f"max_calls 必须在 0 到 {MAX_CALLS} 之间，收到 {max_calls}")
@@ -280,7 +288,7 @@ def extract_claims(
                 system=SYSTEM_PROMPT,
                 user=_build_user_prompt(batch, query),
                 max_tokens=2400,
-                temperature=0.2,
+                temperature=0,        # 抽取要求稳定可复现，不要随机性
             )
         except Exception as exc:                          # noqa: BLE001
             report.errors.append(f"第 {bi} 批调用异常：{type(exc).__name__}")

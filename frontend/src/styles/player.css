@@ -1,0 +1,212 @@
+/* 播放器：美学简约——纸感底色、墨绿当前帧、赭石只留给状态提示。 */
+
+.player {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.player-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.depth-switch {
+  display: inline-flex;
+  gap: 24px;
+  align-items: center;
+}
+
+.depth-item {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 6px 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.depth-item:hover {
+  color: var(--ink);
+}
+
+.depth-item.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.depth-item.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.time-readout {
+  font-size: 13px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+.stage {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.stage-visual {
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.stage-index {
+  font-size: 72px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--accent);
+  letter-spacing: -2px;
+}
+
+.stage-kind {
+  font-size: 13px;
+  letter-spacing: 4px;
+  color: var(--ink-soft);
+}
+
+.stage-note {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.subtitle {
+  margin: 0;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 32px;
+  border-top: 1px solid var(--line);
+  font-size: 22px;
+  line-height: 1.5;
+  font-weight: 500;
+  text-align: center;
+  color: var(--ink);
+}
+
+.timeline {
+  display: flex;
+  gap: 3px;
+  margin-top: 20px;
+}
+
+.timeline-seg {
+  border: 0;
+  padding: 9px 0;
+  min-width: 0;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.timeline-seg.is-past {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.timeline-seg.is-current {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.timeline-seg.is-future {
+  background: var(--line);
+  color: var(--ink-soft);
+}
+
+.timeline-seg:hover {
+  filter: brightness(0.96);
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.play-button {
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  padding: 9px 26px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: opacity 160ms ease;
+}
+
+.play-button:hover {
+  opacity: 0.88;
+}
+
+.frame-count {
+  font-size: 13px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.narration {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-faint);
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .stage-visual {
+    height: 210px;
+  }
+
+  .stage-index {
+    font-size: 56px;
+  }
+
+  .subtitle {
+    font-size: 18px;
+    min-height: 68px;
+    padding: 14px 20px;
+  }
+
+  .player-head {
+    align-items: flex-start;
+    gap: 8px;
+    flex-direction: column;
+  }
+
+  .depth-switch {
+    gap: 18px;
+  }
+
+  .narration {
+    display: none;
+  }
+}

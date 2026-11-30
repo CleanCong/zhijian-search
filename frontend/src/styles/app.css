@@ -1,0 +1,52 @@
+/* 页面框架：克制留白，名称位置常驻，演示数据标记用赭石淡色。 */
+
+.app-shell {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 36px;
+}
+
+.app-name {
+  font-size: 14px;
+  letter-spacing: 3px;
+  color: var(--ink-soft);
+}
+
+.demo-flag {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--signal);
+  background: var(--signal-soft);
+  padding: 4px 10px;
+  border-radius: 3px;
+}
+
+.question {
+  margin: 0 0 28px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 20px 18px 48px;
+  }
+
+  .app-header {
+    margin-bottom: 28px;
+  }
+
+  .question {
+    font-size: 22px;
+  }
+}

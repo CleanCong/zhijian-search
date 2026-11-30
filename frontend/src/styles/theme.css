@@ -1,0 +1,45 @@
+/* 主题：美学简约 —— 纸感底色 + 墨绿主色 + 赭石提示色，只用两个彩色，靠留白与字号分层。 */
+:root {
+  /* 背景与表面：暖纸白，不是纯白，柔和不刺眼 */
+  --paper: #f6f4ee;
+  --surface: #ffffff;
+
+  /* 文字层级 */
+  --ink: #1c211d;
+  --ink-soft: #6e756f;
+  --ink-faint: #9aa09a;
+
+  /* 主强调：沉静墨绿，对应理性判断 */
+  --accent: #2e6b58;
+  --accent-soft: #e6efea;
+
+  /* 功能提示：赭石，对应「有分歧 / 被收起」，克制不刺眼 */
+  --signal: #b4763e;
+  --signal-soft: #f7ede3;
+
+  /* 分隔线与阴影，极轻 */
+  --line: #e2e0d8;
+  --shadow: 0 1px 2px rgba(28, 33, 29, 0.04), 0 8px 24px rgba(28, 33, 29, 0.04);
+
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--paper);
+}

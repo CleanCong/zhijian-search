@@ -1,0 +1,453 @@
+/* 知识区：白底卡片 + 细线分隔，状态色沿用主题（墨绿=有支撑，赭石=有分歧）。 */
+
+.knowledge {
+  margin-top: 56px;
+}
+
+.section-kicker {
+  display: inline-block;
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+
+.conclusion-text {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.conclusion-sub {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.section-hint {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.claims-block,
+.controversy-block,
+.mini-block {
+  margin-top: 44px;
+}
+
+.claims-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.claim-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+}
+
+.claim-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.claim-text {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.badge {
+  flex: none;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.badge-high {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.badge-medium {
+  color: var(--ink-soft);
+  background: #f0efea;
+}
+
+.badge-low {
+  color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.claim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.consensus-tag {
+  color: var(--accent);
+}
+
+.dispute-tag {
+  color: var(--signal);
+}
+
+.source-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.chevron.is-open {
+  transform: rotate(225deg);
+}
+
+.source-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.source-item {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+
+.source-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.source-title a {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.source-title a:hover {
+  border-bottom-color: var(--accent);
+}
+
+.relation {
+  flex: none;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  color: var(--ink-soft);
+  background: #f0efea;
+}
+
+.relation-supports {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.relation-refutes {
+  color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.source-quote {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.source-line {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.controversy-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 22px;
+  box-shadow: var(--shadow);
+}
+
+.controversy-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.controversy-desc {
+  margin: 10px 0 20px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.viewpoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.viewpoint {
+  background: var(--surface);
+  padding: 16px 18px;
+}
+
+.viewpoint-index {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--signal);
+}
+
+.viewpoint-position {
+  margin: 8px 0 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.viewpoint-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weak-tag {
+  font-size: 11px;
+  color: var(--signal);
+  background: var(--signal-soft);
+  padding: 2px 7px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.viewpoint-weak .viewpoint-position {
+  color: var(--ink-soft);
+}
+
+.viewpoint-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.viewpoint-detail {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.viewpoint-claim + .viewpoint-claim {
+  margin-top: 16px;
+}
+
+.viewpoint-claim-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.glossary-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.glossary-item {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 16px;
+  align-items: baseline;
+}
+
+.glossary-item dt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.glossary-item dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--ink-soft);
+}
+
+.question-form {
+  display: flex;
+  gap: 10px;
+}
+
+.question-form input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  outline: none;
+}
+
+.question-form input:focus {
+  border-color: var(--accent);
+}
+
+.question-form button {
+  border: 0;
+  border-radius: 4px;
+  padding: 10px 20px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--surface);
+  background: var(--ink);
+  cursor: pointer;
+}
+
+.question-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--signal);
+}
+
+.related-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.related-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.related-list a,
+.related-list span {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.related-list a:hover {
+  color: var(--accent);
+}
+
+.related-reason {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.collapse-reason {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--signal);
+}
+
+@media (max-width: 600px) {
+  .conclusion-text {
+    font-size: 20px;
+  }
+
+  .claim-card,
+  .controversy-card {
+    padding: 16px;
+  }
+
+  .claim-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .viewpoints {
+    grid-template-columns: 1fr;
+  }
+
+  .glossary-item {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

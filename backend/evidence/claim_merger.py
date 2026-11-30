@@ -32,6 +32,23 @@
 
 即使文本相同，**scope 或 qualifiers 不同就不合并**。
 「差距不大（2000 元档）」和「差距不大（4000 元档）」是两条。
+
+`merge_claims` 和 `dedupe_exact` 都必须遵守这条，两个入口不能一个守一个不守。
+
+## 与 A1 的职责边界
+
+    A1 抽取器：允许模型对「明确相同、限定一致」的命题做跨材料归并
+              （同一件事在多篇材料里出现，抽成一条，origin 填多篇）
+    A2 本模块：只做**保守的字面级重复**合并，不做语义推断
+
+所以 A2 只能宣称"清理了字面重复"，不能宣称"完成了语义去重"。
+语义层面的判断在 A1 的 prompt 里做，因为模型能看到全部材料。
+
+## topic 为什么不参与合并判定
+
+topic 更像分类标签而非命题的一部分：同一句话可能被标到
+「飞机升力」或「空气动力学」，但这不代表它变成了两个说法。
+真正决定适用范围的是 scope 和 qualifiers。
 """
 
 from __future__ import annotations
@@ -49,7 +66,13 @@ CONTAIN_RATIO = 1.3
 class MergeReport:
     input_count: int = 0
     output_count: int = 0
+
+    # 两个指标含义不同，不能混用：
+    #   merge_events  合并动作发生的次数（A+B+C → A 记为 2 次）
+    #   merged_groups 最终被合并过的组数（上面那例记为 1 组）
+    merge_events: int = 0
     merged_groups: int = 0
+
     merges: list[dict] = field(default_factory=list)     # 每一次合并的明细
     skipped: list[dict] = field(default_factory=list)    # 相似但因限定不同而保留的
 
@@ -57,6 +80,7 @@ class MergeReport:
         return {
             "input_count": self.input_count,
             "output_count": self.output_count,
+            "merge_events": self.merge_events,
             "merged_groups": self.merged_groups,
             "removed": self.input_count - self.output_count,
             "merges": self.merges,
@@ -65,7 +89,8 @@ class MergeReport:
 
     def summary_line(self) -> str:
         return (f"{self.input_count} 条 → {self.output_count} 条"
-                f"（合并 {self.merged_groups} 组，保留 {len(self.skipped)} 组疑似同义）")
+                f"（{self.merged_groups} 组、{self.merge_events} 次合并，"
+                f"保留 {len(self.skipped)} 组疑似同义）")
 
 
 def _norm(text: str) -> str:
@@ -101,6 +126,7 @@ def merge_claims(claims: list[Claim]) -> tuple[list[Claim], MergeReport]:
         return [], report
 
     kept: list[Claim] = []
+    merged_ids: set[str] = set()
 
     for claim in claims:
         norm = _norm(claim.claim_text)
@@ -140,13 +166,17 @@ def merge_claims(claims: list[Claim]) -> tuple[list[Claim], MergeReport]:
         # 合并：保留更完整的表述，来源取并集
         if len(claim.claim_text) > len(hit.claim_text):
             hit.claim_text = claim.claim_text
-            hit.normalized_text = claim.normalized_text or norm
+            # 不用外部传入的 normalized_text（可能和 claim_text 不一致），重算
+            hit.normalized_text = _norm(hit.claim_text)
         hit.origin_evidence_ids = list(dict.fromkeys([*hit.origin_evidence_ids,
                                                       *claim.origin_evidence_ids]))
         if len(claim.explanation or "") > len(hit.explanation or ""):
             hit.explanation = claim.explanation
 
-        report.merged_groups += 1
+        report.merge_events += 1
+        if hit.claim_id not in merged_ids:
+            merged_ids.add(hit.claim_id)
+            report.merged_groups += 1
         report.merges.append({
             "kept": hit.claim_id,
             "merged": claim.claim_id,
@@ -159,15 +189,29 @@ def merge_claims(claims: list[Claim]) -> tuple[list[Claim], MergeReport]:
     return kept, report
 
 
+def _dedupe_key(c: Claim) -> tuple[str, str, tuple[str, ...]]:
+    """去重键：文本 + 限定条件。
+
+    只按文本做键是错的 ——
+    「差距不大（2000 元档）」和「差距不大（4000 元档）」会被合成一条，
+    这正是本项目最不能犯的错。
+    """
+    return (_norm(c.claim_text), c.scope or "", tuple(sorted(c.qualifiers or [])))
+
+
 def dedupe_exact(claims: list[Claim]) -> tuple[list[Claim], int]:
-    """只做完全相同去重，不做任何推断。保守场景用这个。"""
-    seen: dict[str, Claim] = {}
+    """只做"文本与限定都完全相同"的去重，不做任何推断。
+
+    比 merge_claims 更保守：不处理子串包含，只处理完全重复。
+    """
+    seen: dict[tuple[str, str, tuple[str, ...]], Claim] = {}
     removed = 0
     for c in claims:
-        key = _norm(c.claim_text)
+        key = _dedupe_key(c)
         if key in seen:
-            seen[key].origin_evidence_ids = list(dict.fromkeys(
-                [*seen[key].origin_evidence_ids, *c.origin_evidence_ids]))
+            merged = list(dict.fromkeys([*seen[key].origin_evidence_ids,
+                                         *c.origin_evidence_ids]))
+            seen[key].origin_evidence_ids = merged
             removed += 1
             continue
         seen[key] = c.model_copy(deep=True)

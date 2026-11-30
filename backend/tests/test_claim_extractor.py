@@ -233,6 +233,109 @@ def test_dedupe_exact_only():
 
 
 def test_empty_inputs():
-    assert merge_claims([]) == ([], merge_claims([])[1])
+    merged, mrep = merge_claims([])
+    assert merged == []
+    assert mrep.input_count == 0
+    assert mrep.output_count == 0
+    assert mrep.merge_events == 0
+
     claims, rep = extract_claims([], llm=FakeLLM({}))
-    assert claims == [] and rep.input_count == 0
+    assert claims == []
+    assert rep.input_count == 0
+    assert rep.batches_planned == 0
+
+
+# ---------------- 评审补充的 8 个回归测试 ----------------
+
+def test_max_calls_cannot_exceed_hard_budget():
+    """预算 2 次是项目级约束，调用方不能放大。"""
+    llm = FakeLLM({"claims": [ok_claim()]})
+    with pytest.raises(ValueError, match="max_calls"):
+        extract_claims([ev(0)], max_calls=10, llm=llm)
+    with pytest.raises(ValueError, match="max_calls"):
+        extract_claims([ev(0)], max_calls=-1, llm=llm)
+
+
+def test_batch_size_bounded():
+    llm = FakeLLM({"claims": [ok_claim()]})
+    with pytest.raises(ValueError, match="batch_size"):
+        extract_claims([ev(0)], batch_size=0, llm=llm)
+    with pytest.raises(ValueError, match="batch_size"):
+        extract_claims([ev(0)], batch_size=999, llm=llm)
+
+
+def test_dedupe_exact_keeps_different_scope():
+    """dedupe_exact 也必须保护限定，不能只 edit merge_claims。"""
+    a = mk("c1", "差距不大", scope="2000 元档")
+    b = mk("c2", "差距不大", scope="4000 元档")
+    out, removed = dedupe_exact([a, b])
+    assert len(out) == 2
+    assert removed == 0
+
+
+def test_dedupe_exact_keeps_different_qualifiers():
+    a = mk("c1", "升力与速度平方成正比", quals=["忽略压缩性"])
+    b = mk("c2", "升力与速度平方成正比", quals=[])
+    out, removed = dedupe_exact([a, b])
+    assert len(out) == 2
+    assert removed == 0
+
+
+def test_claim_text_limit_matches_prompt():
+    """Prompt 写 60 字，代码就必须按 60 字判，不能一个 60 一个 120。"""
+    ok_len = "字" * 60
+    over = "字" * 61
+    llm = FakeLLM({"claims": [ok_claim(claim_text=ok_len), ok_claim(claim_text=over)]})
+    claims, rep = extract_claims([ev(0)], llm=llm)
+    assert len(claims) == 1
+    assert len(claims[0].claim_text) == 60
+    assert rep.invalid_count == 1
+
+
+def test_scope_whitespace_null_normalized():
+    """' null ' 带空格也必须归一成 None，不能留成字符串。"""
+    llm = FakeLLM({"claims": [ok_claim(scope=" null ", topic=" none ")]})
+    claims, _ = extract_claims([ev(0)], llm=llm)
+    assert claims[0].scope is None
+    assert claims[0].topic is None
+
+
+def test_merge_normalized_text_consistent():
+    """合并后 claim_text 与 normalized_text 必须一致，不用外部传入的旧值。"""
+    from models.claim import normalize_claim_text
+
+    a = mk("c1", "升力与速度平方成正比")
+    a.normalized_text = "被污染的值"          # 模拟外部传入不一致
+    b = mk("c2", "升力与速度平方成正比关系")
+    out, _ = merge_claims([a, b])
+    assert out[0].claim_text.endswith("关系")
+    assert out[0].normalized_text == normalize_claim_text(out[0].claim_text)
+
+
+def test_extract_30_items_default_batch_size():
+    """30 条材料按默认 20 条分批，恰好 2 次调用，不截断。"""
+    llm = FakeLLM({"claims": [ok_claim()]})
+    claims, rep = extract_claims([ev(i) for i in range(30)], llm=llm)
+    assert rep.batches_planned == 2
+    assert rep.calls == 2
+    assert rep.dropped_materials == 0
+    assert len(rep.processed_evidence_ids) == 30
+
+
+def test_merge_three_claims_report_count():
+    """三条合成一条：1 组、2 次合并事件，两个指标不能混。"""
+    a, b, c = mk("c1", "机翼产生升力"), mk("c2", "机翼产生升力"), mk("c3", "机翼产生升力")
+    out, rep = merge_claims([a, b, c])
+    assert len(out) == 1
+    assert rep.merged_groups == 1
+    assert rep.merge_events == 2
+
+
+def test_budget_records_evidence_ids():
+    """超预算时要记具体 ID，不能只记数量 —— 否则查不出哪些渠道被牺牲。"""
+    llm = FakeLLM({"claims": [ok_claim()]})
+    evs = [ev(i) for i in range(50)]
+    _, rep = extract_claims(evs, batch_size=15, llm=llm)
+    assert len(rep.processed_evidence_ids) == 30
+    assert len(rep.dropped_evidence_ids) == 20
+    assert rep.dropped_evidence_ids[0] == "ev_030"

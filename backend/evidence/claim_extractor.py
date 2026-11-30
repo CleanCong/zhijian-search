@@ -6,8 +6,18 @@
    并在报告里标 budget_exhausted —— 不能假装都抽完了。
 2. **必须保留限定条件**。「2000 元档差距不大」和「差距不大」是两条 Claim，
    丢掉 scope/qualifiers 会让下游误判适用范围。
-3. **不同说法不合并**。这一步只负责抽，合并交给 claim_merger。
-   抽取时如果把两个相似但范围不同的说法合成一条，后面无法拆开。
+3. **允许跨材料归并同一命题，但不合并不同限定**。
+
+   职责边界（容易被误解，写清楚）：
+
+       A1（本模块）：模型能看到全部材料，对「明确相同、限定一致」的命题
+                     做跨材料归并 —— 同一件事在多篇里出现，抽成一条，
+                     origin_evidence_ids 填多篇。
+       A2（claim_merger）：只做保守的字面级重复合并，不做语义推断。
+
+   所以 A1 **不是**"完全不合并"，而是"不合并限定不同的"。
+   早先的注释写成"只负责抽，合并交给 merger"，会让人以为 A1 不做语义归并，
+   与实际 prompt 不符。
 
 ## 为什么不让模型直接输出 ClaimEvidence
 
@@ -35,7 +45,10 @@ from models import Claim, ClaimType, Evidence
 # 代价是单批 token 更多，材料特别长时可手动调小。
 BATCH_SIZE = 20
 MAX_CALLS = 2            # 预算：最多 2 次调用
-MAX_CLAIM_CHARS = 120    # 超长说明没切分，直接判为不合法
+# 与 Prompt 里的约定必须一致，否则模型按 60 字写、代码按 120 放，
+# 等于两套标准。超长一律拒绝，**不做截断**——截断会改变命题含义。
+MAX_CLAIM_CHARS = 60
+MAX_EXPLANATION_CHARS = 20   # 说明文字，超长可截断（不影响命题）
 
 SYSTEM_PROMPT = """从材料中提取「原子主张」。
 
@@ -51,7 +64,9 @@ SYSTEM_PROMPT = """从材料中提取「原子主张」。
    「2000 元档石头和追觅差距不大」与「石头的避障明显更好」
    是两条，不是一条。
 4. 材料里没有明确主张的（纯背景、纯情绪、纯反问），不要硬抽。
-5. claim_text 不超过 60 字，必须能判断真假。不要写「值得考虑」「因人而异」。
+5. claim_text 不超过 60 字（硬限制，超了会被丢弃），必须能判断真假。
+   不要写「值得考虑」「因人而异」这类无法证伪的话。
+   explanation 不超过 20 字。
 6. **同一件事只抽一条**。多篇材料讲同一个意思的，合并成一条，
    origin_evidence_ids 填所有相关材料编号。
    但如果适用范围、前提条件、程度不同，必须分开各抽一条。
@@ -87,6 +102,12 @@ class ExtractReport:
     invalid_count: int = 0
     dropped_materials: int = 0        # 因预算没处理的材料数
     budget_exhausted: bool = False
+
+    # 具体到 ID，便于追溯「哪些来源没被分析」。
+    # 只记数量看不出是哪些渠道被牺牲掉。
+    processed_evidence_ids: list[str] = field(default_factory=list)
+    dropped_evidence_ids: list[str] = field(default_factory=list)
+
     errors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -99,6 +120,8 @@ class ExtractReport:
             "invalid_count": self.invalid_count,
             "dropped_materials": self.dropped_materials,
             "budget_exhausted": self.budget_exhausted,
+            "processed_evidence_ids": self.processed_evidence_ids,
+            "dropped_evidence_ids": self.dropped_evidence_ids,
             "errors": self.errors,
         }
 
@@ -126,6 +149,19 @@ def _build_user_prompt(batch: list[Evidence], query: str, start_no: int = 1) -> 
     return "\n".join(lines)
 
 
+def _normalize_optional_text(value) -> str | None:
+    """把 None / "null" / " none " / 空串 统一成 None。
+
+    先 strip 再判断，避免 " null " 这种带空格的值漏过去变成字符串 "null"。
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text.lower() in {"null", "none", "n/a", "-"}:
+        return None
+    return text
+
+
 def _to_claim(raw: dict, cid: str, allowed_evidence: set[str]) -> Claim:
     """把模型输出转成 Claim，并做校验。
 
@@ -141,30 +177,36 @@ def _to_claim(raw: dict, cid: str, allowed_evidence: set[str]) -> Claim:
     if ctype not in {"fact", "mechanism", "experience", "opinion", "recommendation"}:
         ctype = "fact"
 
-    origin = [e for e in (raw.get("origin_evidence_ids") or []) if e in allowed_evidence]
+    # origin 必须是列表，元素必须存在于本批材料
+    raw_origin = raw.get("origin_evidence_ids")
+    if not isinstance(raw_origin, list):
+        raise ValueError("origin_evidence_ids 必须是列表")
+    origin = [str(e) for e in raw_origin if isinstance(e, str) and e in allowed_evidence]
     if not origin:
         raise ValueError("没有有效的 origin_evidence_ids")
 
-    scope = raw.get("scope")
-    scope = str(scope).strip() if scope and str(scope).lower() not in ("null", "none") else None
+    raw_quals = raw.get("qualifiers")
+    if raw_quals is None:
+        quals: list[str] = []
+    elif isinstance(raw_quals, list):
+        quals = [str(q).strip() for q in raw_quals if str(q).strip()]
+    else:
+        raise ValueError("qualifiers 必须是列表")
 
-    quals = raw.get("qualifiers") or []
-    if not isinstance(quals, list):
-        quals = []
-    quals = [str(q).strip() for q in quals if str(q).strip()]
-
-    topic = raw.get("topic")
-    topic = str(topic).strip() if topic and str(topic).lower() not in ("null", "none") else None
+    explanation = str(raw.get("explanation") or "").strip()
+    if len(explanation) > MAX_EXPLANATION_CHARS:
+        # 说明文字超长只截断，不影响命题本身；claim_text 超长才拒绝
+        explanation = explanation[:MAX_EXPLANATION_CHARS]
 
     return Claim(
         claim_id=cid,
         claim_text=text,
         claim_type=ctype,                      # type: ignore[arg-type]
-        explanation=(raw.get("explanation") or "")[:80],
-        topic=topic,
-        scope=scope,
+        explanation=explanation,
+        topic=_normalize_optional_text(raw.get("topic")),
+        scope=_normalize_optional_text(raw.get("scope")),
         qualifiers=quals,
-        origin_evidence_ids=origin,
+        origin_evidence_ids=list(dict.fromkeys(origin)),
     )
 
 
@@ -184,6 +226,12 @@ def extract_claims(
     Returns:
         (Claim 列表, 报告)。失败批次会在报告里记明，不会抛异常。
     """
+    # 预算与批次是项目级约束，调用方不能放大
+    if max_calls < 0 or max_calls > MAX_CALLS:
+        raise ValueError(f"max_calls 必须在 0 到 {MAX_CALLS} 之间，收到 {max_calls}")
+    if batch_size <= 0 or batch_size > 50:
+        raise ValueError(f"batch_size 必须在 1 到 50 之间，收到 {batch_size}")
+
     report = ExtractReport(input_count=len(evidences))
     if not evidences:
         return [], report
@@ -192,11 +240,16 @@ def extract_claims(
     if len(evidences) > capacity:
         report.dropped_materials = len(evidences) - capacity
         report.budget_exhausted = True
+        report.dropped_evidence_ids = [e.evidence_id for e in evidences[capacity:]]
         report.errors.append(
             f"材料 {len(evidences)} 条超过预算容量 {capacity} 条，"
-            f"后 {report.dropped_materials} 条未处理"
+            f"后 {report.dropped_materials} 条未处理："
+            f"{', '.join(report.dropped_evidence_ids[:5])}"
+            f"{'…' if len(report.dropped_evidence_ids) > 5 else ''}"
         )
         evidences = evidences[:capacity]
+
+    report.processed_evidence_ids = [e.evidence_id for e in evidences]
 
     batches = [evidences[i:i + batch_size] for i in range(0, len(evidences), batch_size)]
     report.batches_planned = len(batches)

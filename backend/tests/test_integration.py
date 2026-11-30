@@ -270,3 +270,50 @@ def test_pending_not_counted_in_status(monkeypatch):
                            evidence=evidences, claim_evidences=rels).finalize()
     assert claims[0].evidence_status == "insufficient"
     assert claims[0].independent_source_count == 0
+
+
+# ---------------- pending 的数据结构不变量 ----------------
+
+def test_pending_record_invariants(monkeypatch):
+    """pending 记录必须满足：relation 是占位 mentions、confidence 为 None。
+
+    为什么要在数据层也断言，而不只检查报表：
+    报表等式只保证「统计没错」，但如果某处把 pending 的 relation 改成了
+    supports，统计仍然对得上，语义却已经错了。两个层次都要守。
+
+    已知技术债：relation 目前用 "mentions" 兼作占位值，
+    将来应改为可空或 "unknown"，届时本条断言要同步更新。
+    """
+    claims = [Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法",
+                    origin_evidence_ids=["ev_000"]) for i in range(6)]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(6)]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8, max_pairs=6)
+
+    pending = [r for r in rels if r.review_status == "pending"]
+    assert pending, "本用例应当产生 pending 记录"
+
+    for r in pending:
+        assert r.relation == "mentions", "pending 占位值必须是 mentions"
+        assert r.confidence is None, "pending 不应有置信度"
+        assert r.rationale, "pending 必须写明未分析的原因"
+
+    # 已判定的记录必须有置信度
+    for r in rels:
+        if r.review_status != "pending":
+            assert r.confidence is not None
+
+
+def test_relation_distribution_equation(monkeypatch):
+    """可校验等式：关系分布合计 == 实际分析对数。
+
+    只要 pending 占位混进分布，这条就红。
+    """
+    claims = [Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法",
+                    origin_evidence_ids=["ev_000"]) for i in range(8)]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(8)]
+    patch_relations(monkeypatch, {})
+    _, rep = match_evidence(claims, evidences, top_n=8, max_pairs=12)
+    assert sum(rep.relation_counts.values()) == rep.candidate_pairs_analyzed
+    assert rep.candidate_pairs_analyzed + rep.candidate_pairs_deferred == rep.candidate_pairs_total

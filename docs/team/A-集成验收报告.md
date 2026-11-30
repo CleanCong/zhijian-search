@@ -62,6 +62,46 @@ LLM 调用：Extract 1 次 + Matcher 3 次 = 4 次（上限 6）
 > 这一条是写报告时才发现的问题：第一版统计把 36 条 pending 占位的 mentions
 > 算进了关系分布，导致"mentions 34"这个数字完全是假的。已修。
 
+### 两层守护（缺一层就能绕过）
+
+只修报表不够。如果某处把 pending 的 relation 改成 `supports`，
+统计等式仍然成立，语义却已经错了。
+
+**报表层**（`test_relation_distribution_equation`）
+
+```python
+sum(rep.relation_counts.values()) == rep.candidate_pairs_analyzed
+rep.analyzed + rep.deferred == rep.total
+```
+
+**数据层**（`test_pending_record_invariants`）
+
+```python
+for r in pending:
+    assert r.relation == "mentions"     # 占位值
+    assert r.confidence is None         # 没有置信度
+    assert r.rationale                  # 写明未分析原因
+
+for r in counted:                       # 非 pending
+    assert r.confidence is not None
+```
+
+### 已知技术债：relation 承担了两种语义
+
+`pending` 用 `relation="mentions"` 作占位，等于让一个字段同时表示
+「模型判断为仅提及」和「还没判断」。
+
+**长期应改为**：`relation` 可空（`Relation | None`），或新增 `"unknown"` 枚举值，
+把「未判断」与「已判定」在数据结构上分开。
+
+**为什么现在不改**：
+
+- 契约已冻结（`v1.0-schema`），改枚举值要同步前端 TS 类型
+- 当前已有两层守护，误用会立刻被测试拦住
+- A 线正在冻结，不在这个节点动契约
+
+记在这里，等 B 线完成后统一处理。届时本节的断言要同步更新。
+
 ---
 
 ## 三、数据与状态验收
@@ -222,3 +262,4 @@ data/raw/day1/evidence_from_search.json     16 条真实 Evidence
 | 日期 | 版本 | 变更 |
 |---|---|---|
 | 2026-11-30 | v1.0 | 首次验收；修复 pending 污染关系统计；记录关系判断误判风险 |
+| 2026-11-30 | v1.1 | 补两层守护（报表等式 + 数据层不变量）；记录 relation 语义重载的技术债 |

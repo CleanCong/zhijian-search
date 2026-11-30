@@ -1,0 +1,232 @@
+"""A1/A2/Matcher 集成验收。
+
+单元测试保证每个模块自己是对的，这里保证它们拼起来数据关系仍然正确。
+
+五个检查项：
+  1. Extract → Merge → Match 能跑通
+  2. 所有 ClaimEvidence.claim_id 都在最终 Claim 列表里
+  3. id_map 映射正确（不指向不存在的 ID、不自映射、不循环）
+  4. evidence_status 与关系数据一致
+  5. 合并后 Claim ID 唯一
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from models import Claim, ClaimEvidence, Evidence, KnowledgePackage  # noqa: E402
+from models.claim import evaluate_claim_evidence  # noqa: E402
+from evidence import evidence_matcher  # noqa: E402
+from evidence.claim_extractor import extract_claims  # noqa: E402
+from evidence.claim_merger import merge_claims  # noqa: E402
+
+
+def ev(i: int, text: str = "") -> Evidence:
+    return Evidence(
+        evidence_id=f"ev_{i:03d}", source_type="zhihu",
+        content=text or f"第 {i} 条材料，讲机翼上下压力差产生升力。",
+        content_type="answer_excerpt", independence_key=f"k{i}",
+        title=f"材料 {i}",
+    )
+
+
+class FakeLLM:
+    def __init__(self, payload):
+        self.payload = payload
+        self.available = True
+
+    def chat_json(self, **kwargs):
+        return self.payload
+
+
+def claim_json(**over):
+    base = {
+        "claim_text": "机翼通过上下表面压力差产生升力",
+        "claim_type": "mechanism",
+        "origin_evidence_ids": ["ev_000"],
+        "topic": "飞机升力",
+    }
+    base.update(over)
+    return base
+
+
+def patch_relations(monkeypatch, mapping):
+    """mapping: {(claim_id, evidence_id): (relation, confidence)}"""
+    def fake(pairs):
+        out = []
+        for claim, evidence in pairs:
+            rel, conf = mapping.get((claim.claim_id, evidence.evidence_id), ("mentions", 0.5))
+            out.append({
+                "claim_id": claim.claim_id, "evidence_id": evidence.evidence_id,
+                "relation": rel, "confidence": conf,
+                "rationale": "测试构造", "evidence_quote": "原文片段",
+            })
+        return out, []
+    monkeypatch.setattr(evidence_matcher, "classify_relations", fake)
+
+
+# ---------------- 1. 端到端 ----------------
+
+def test_pipeline_runs(monkeypatch):
+    evidences = [ev(0), ev(1), ev(2)]
+    llm = FakeLLM({"claims": [claim_json()]})
+
+    claims, rep1 = extract_claims(evidences, "飞机为什么能飞", llm=llm)
+    merged, rep2 = merge_claims(claims)
+    patch_relations(monkeypatch, {})
+    rels, rep3 = evidence_matcher.match_evidence(merged, evidences, allow_llm=True)
+
+    assert rep1.output_count == len(claims)
+    assert len(merged) <= len(claims)
+    assert rep3.candidate_count >= 0
+    assert isinstance(rels, list)
+
+
+# ---------------- 2. 引用完整性（硬约束） ----------------
+
+def test_all_claim_evidence_ids_exist(monkeypatch):
+    """ClaimEvidence.claim_id 必须都在最终 Claim 列表里。"""
+    evidences = [ev(i) for i in range(4)]
+    llm = FakeLLM({"claims": [claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    merged, _ = merge_claims(claims)
+    patch_relations(monkeypatch, {})
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+
+    final_ids = {c.claim_id for c in merged}
+    dangling = [r for r in rels if r.claim_id not in final_ids]
+    assert dangling == [], f"悬空引用：{[(r.claim_id, r.evidence_id) for r in dangling]}"
+
+
+def test_all_evidence_ids_exist(monkeypatch):
+    evidences = [ev(i) for i in range(4)]
+    llm = FakeLLM({"claims": [claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    merged, _ = merge_claims(claims)
+    patch_relations(monkeypatch, {})
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+
+    ev_ids = {e.evidence_id for e in evidences}
+    assert all(r.evidence_id in ev_ids for r in rels)
+
+
+# ---------------- 3. id_map 正确性 ----------------
+
+def test_id_map_multi_round():
+    """a,b,c,d 全部同义 → 都映射到 a，无自映射、无循环。"""
+    from evidence.claim_merger import merge_claims as m
+
+    c1 = Claim(claim_id="a", claim_text="机翼产生升力", origin_evidence_ids=["ev_000"])
+    c2 = Claim(claim_id="b", claim_text="机翼产生升力", origin_evidence_ids=["ev_001"])
+    c3 = Claim(claim_id="c", claim_text="机翼产生升力", origin_evidence_ids=["ev_002"])
+    c4 = Claim(claim_id="d", claim_text="机翼产生升力", origin_evidence_ids=["ev_003"])
+    out, rep = m([c1, c2, c3, c4])
+
+    assert len(out) == 1
+    assert out[0].claim_id == "a"
+    assert rep.id_map == {"b": "a", "c": "a", "d": "a"}
+    # 保留项不需要映射
+    assert "a" not in rep.id_map
+    # 不指向不存在的 ID
+    final_ids = {c.claim_id for c in out}
+    assert all(v in final_ids for v in rep.id_map.values())
+    # 无自映射、无循环
+    for k, v in rep.id_map.items():
+        assert k != v
+        assert rep.id_map.get(v) != k
+
+
+def test_merged_claim_ids_unique():
+    a = Claim(claim_id="c1", claim_text="机翼产生升力", origin_evidence_ids=["ev_000"])
+    b = Claim(claim_id="c2", claim_text="机翼产生升力", origin_evidence_ids=["ev_001"])
+    c = Claim(claim_id="c3", claim_text="起落架需要检查", origin_evidence_ids=["ev_002"])
+    out, _ = merge_claims([a, b, c])
+    ids = [x.claim_id for x in out]
+    assert len(ids) == len(set(ids))
+
+
+def test_id_map_empty_when_no_duplicate():
+    a = Claim(claim_id="c1", claim_text="机翼产生升力", origin_evidence_ids=["ev_000"])
+    b = Claim(claim_id="c2", claim_text="起落架需要检查", origin_evidence_ids=["ev_001"])
+    _, rep = merge_claims([a, b])
+    assert rep.id_map == {}
+
+
+# ---------------- 4. 状态与关系一致 ----------------
+
+def test_status_matches_relations(monkeypatch):
+    """finalize 算出的状态，必须和手工按关系推的一致。"""
+    evidences = [ev(0), ev(1), ev(2)]
+    llm = FakeLLM({"claims": [claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    merged, _ = merge_claims(claims)
+
+    cid = merged[0].claim_id
+    patch_relations(monkeypatch, {
+        (cid, "ev_000"): ("supports", 0.95),
+        (cid, "ev_001"): ("refutes", 0.9),
+    })
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+
+    pkg = KnowledgePackage(package_id="kp", query="q", claims=merged,
+                           evidence=evidences, claim_evidences=rels).finalize()
+
+    # 手工复算一遍
+    manual = evaluate_claim_evidence(merged[0], rels, {e.evidence_id: e for e in evidences})
+    assert merged[0].evidence_status == manual["status"]
+    assert merged[0].independent_source_count == manual["independent_support_count"]
+    assert merged[0].refuting_source_count == manual["independent_refute_count"]
+
+
+def test_refute_creates_disputed(monkeypatch):
+    evidences = [ev(0), ev(1)]
+    llm = FakeLLM({"claims": [claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    merged, _ = merge_claims(claims)
+    cid = merged[0].claim_id
+    patch_relations(monkeypatch, {
+        (cid, "ev_000"): ("supports", 0.95),
+        (cid, "ev_001"): ("refutes", 0.92),
+    })
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+
+    pkg = KnowledgePackage(package_id="kp", query="q", claims=merged,
+                           evidence=evidences, claim_evidences=rels).finalize()
+    assert merged[0].evidence_status == "disputed"
+    assert merged[0].display_confidence == "low"
+    assert pkg.internal_conflicts == 0
+
+
+def test_no_relations_means_insufficient(monkeypatch):
+    evidences = [ev(0)]
+    llm = FakeLLM({"claims": [claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    merged, _ = merge_claims(claims)
+    patch_relations(monkeypatch, {})          # 全部判 mentions
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+
+    pkg = KnowledgePackage(package_id="kp", query="q", claims=merged,
+                           evidence=evidences, claim_evidences=rels).finalize()
+    assert merged[0].evidence_status == "insufficient"
+
+
+# ---------------- 5. 边界：合并后再匹配，引用不会断 ----------------
+
+def test_merge_before_match_keeps_references(monkeypatch):
+    """先合并再匹配是正确顺序，这里验证它确实不会断链。"""
+    evidences = [ev(i) for i in range(3)]
+    # 抽两条同义的，会被合并
+    llm = FakeLLM({"claims": [claim_json(), claim_json()]})
+    claims, _ = extract_claims(evidences, llm=llm)
+    assert len(claims) == 2
+    merged, rep = merge_claims(claims)
+    assert len(merged) == 1
+    assert rep.id_map                     # 确实合并了
+
+    patch_relations(monkeypatch, {})
+    rels, _ = evidence_matcher.match_evidence(merged, evidences)
+    # 合并后的内容不应该出现在关系里
+    assert all(r.claim_id not in rep.id_map for r in rels)

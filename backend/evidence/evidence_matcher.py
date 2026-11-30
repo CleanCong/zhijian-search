@@ -24,6 +24,12 @@ from evidence.relation_classifier import classify_relations
 ACCEPT_THRESHOLD = 0.80
 REVIEW_THRESHOLD = 0.60
 
+# 关系判断的预算：每批 12 对，最多 3 批 = 36 对
+# 与 CONSTRAINTS 第 2.2 节一致。超出部分标 pending，不能假装分析过。
+BATCH_SIZE = 12
+MAX_BATCHES = 3
+MAX_PAIRS = BATCH_SIZE * MAX_BATCHES
+
 VALID_RELATIONS = set(RELATION_LABELS.keys())
 
 
@@ -40,6 +46,13 @@ class MatchReport:
     rejected: int = 0
     pending: int = 0
     relation_counts: dict[str, int] = field(default_factory=dict)
+
+    # 预算截断情况：候选总对数、实际分析、因预算跳过
+    candidate_pairs_total: int = 0
+    candidate_pairs_analyzed: int = 0
+    candidate_pairs_deferred: int = 0
+    budget_truncated: bool = False
+
     errors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -53,6 +66,10 @@ class MatchReport:
             "rejected": self.rejected,
             "pending": self.pending,
             "relations": self.relation_counts,
+            "candidate_pairs_total": self.candidate_pairs_total,
+            "candidate_pairs_analyzed": self.candidate_pairs_analyzed,
+            "candidate_pairs_deferred": self.candidate_pairs_deferred,
+            "budget_truncated": self.budget_truncated,
             "errors": self.errors,
         }
 
@@ -71,6 +88,7 @@ def match_evidence(
     claims: list[Claim],
     evidences: list[Evidence],
     top_n: int = 8,
+    max_pairs: int = MAX_PAIRS,
     allow_llm: bool = True,
 ) -> tuple[list[ClaimEvidence], MatchReport]:
     """为一组 Claim 建立与 Evidence 的关系。
@@ -83,8 +101,22 @@ def match_evidence(
 
     candidates = retrieve_candidates(claims, evidences, top_n=top_n)
     report.candidate_count = len(candidates)
+    report.candidate_pairs_total = len(candidates)
     if not candidates:
         return [], report
+
+    # 预算截断：按分数取前 max_pairs 对，其余标 pending
+    deferred = []
+    if len(candidates) > max_pairs:
+        candidates.sort(key=lambda c: c.score, reverse=True)
+        deferred = candidates[max_pairs:]
+        candidates = candidates[:max_pairs]
+        report.candidate_pairs_deferred = len(deferred)
+        report.budget_truncated = True
+        report.errors.append(
+            f"候选 {report.candidate_pairs_total} 对超过预算 {max_pairs} 对，"
+            f"按分数取前 {max_pairs} 对，其余 {len(deferred)} 对标为待分析"
+        )
 
     by_claim = {c.claim_id: c for c in claims}
     by_evidence = {e.evidence_id: e for e in evidences}
@@ -107,6 +139,7 @@ def match_evidence(
 
     judged, errors = classify_relations(pairs)
     report.errors.extend(errors)
+    report.candidate_pairs_analyzed = len(pairs)
 
     seen: set[tuple[str, str]] = set()
 
@@ -153,6 +186,15 @@ def match_evidence(
             claim_id=cand.claim_id, evidence_id=cand.evidence_id,
             relation="mentions", confidence=None,
             rationale="模型未返回该对的判断", review_status="pending",
+        ))
+
+    # 预算没处理到的候选，标 pending 并注明原因 —— 不能静默丢弃
+    for cand in deferred:
+        relations.append(ClaimEvidence(
+            claim_id=cand.claim_id, evidence_id=cand.evidence_id,
+            relation="mentions", confidence=None,
+            rationale=f"未分析：候选对数超出预算（评分 {cand.score:.2f}）",
+            review_status="pending",
         ))
 
     # 同源内部冲突：同一 independence_key 下同时出现 supports 与 refutes

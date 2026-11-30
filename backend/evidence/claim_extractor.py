@@ -2,8 +2,9 @@
 
 ## 三条硬约束
 
-1. **预算 2 次**。30 条材料分两批，每批 ≤15 条。超出的材料不处理，
-   并在报告里标 budget_exhausted —— 不能假装都抽完了。
+1. **预算 2 次**。默认每批 20 条，最多 2 次调用，即默认最多处理 40 条。
+   实际容量 = batch_size × max_calls。超出容量的材料不处理，
+   并在报告里记 dropped_evidence_ids + budget_exhausted —— 不能假装都抽完了。
 2. **必须保留限定条件**。「2000 元档差距不大」和「差距不大」是两条 Claim，
    丢掉 scope/qualifiers 会让下游误判适用范围。
 3. **允许跨材料归并同一命题，但不合并不同限定**。
@@ -103,8 +104,12 @@ class ExtractReport:
     dropped_materials: int = 0        # 因预算没处理的材料数
     budget_exhausted: bool = False
 
-    # 具体到 ID，便于追溯「哪些来源没被分析」。
-    # 只记数量看不出是哪些渠道被牺牲掉。
+    # 三个 ID 列表含义不同，不能混：
+    #   selected  本次计划处理的材料（容量截断后剩下的）
+    #   processed 实际完成抽取调用的批次所包含的材料
+    #   dropped   因预算没进入计划的材料
+    # LLM 不可用时 processed 必须为空 —— 否则 Trace 会虚报"已分析"。
+    selected_evidence_ids: list[str] = field(default_factory=list)
     processed_evidence_ids: list[str] = field(default_factory=list)
     dropped_evidence_ids: list[str] = field(default_factory=list)
 
@@ -120,6 +125,7 @@ class ExtractReport:
             "invalid_count": self.invalid_count,
             "dropped_materials": self.dropped_materials,
             "budget_exhausted": self.budget_exhausted,
+            "selected_evidence_ids": self.selected_evidence_ids,
             "processed_evidence_ids": self.processed_evidence_ids,
             "dropped_evidence_ids": self.dropped_evidence_ids,
             "errors": self.errors,
@@ -153,10 +159,13 @@ def _normalize_optional_text(value) -> str | None:
     """把 None / "null" / " none " / 空串 统一成 None。
 
     先 strip 再判断，避免 " null " 这种带空格的值漏过去变成字符串 "null"。
+    只接受字符串或 None —— 不允许把对象自动转成字符串（那会变成脏数据）。
     """
     if value is None:
         return None
-    text = str(value).strip()
+    if not isinstance(value, str):
+        raise ValueError(f"该字段只接受字符串或 null，收到 {type(value).__name__}")
+    text = value.strip()
     if not text or text.lower() in {"null", "none", "n/a", "-"}:
         return None
     return text
@@ -189,7 +198,11 @@ def _to_claim(raw: dict, cid: str, allowed_evidence: set[str]) -> Claim:
     if raw_quals is None:
         quals: list[str] = []
     elif isinstance(raw_quals, list):
-        quals = [str(q).strip() for q in raw_quals if str(q).strip()]
+        # 每一项必须是字符串。模型偶尔会返回 {"condition": "低速"} 这种对象，
+        # str() 之后会变成 "{'condition': '低速'}"，这不是限定条件，是脏数据。
+        if not all(isinstance(q, str) for q in raw_quals):
+            raise ValueError("qualifiers 含非字符串元素")
+        quals = [q.strip() for q in raw_quals if q.strip()]
     else:
         raise ValueError("qualifiers 必须是列表")
 
@@ -249,7 +262,7 @@ def extract_claims(
         )
         evidences = evidences[:capacity]
 
-    report.processed_evidence_ids = [e.evidence_id for e in evidences]
+    report.selected_evidence_ids = [e.evidence_id for e in evidences]
 
     batches = [evidences[i:i + batch_size] for i in range(0, len(evidences), batch_size)]
     report.batches_planned = len(batches)
@@ -298,6 +311,7 @@ def extract_claims(
                 report.errors.append(f"第 {bi} 批有不合法的 Claim：{str(exc)[:60]}")
 
         report.batches_done += 1
+        report.processed_evidence_ids.extend(e.evidence_id for e in batch)
 
     report.output_count = len(claims)
     return claims, report

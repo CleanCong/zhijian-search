@@ -57,6 +57,7 @@ import re
 from dataclasses import dataclass, field
 
 from models import Claim
+from models.claim import normalize_claim_text
 
 # 子串包含时，长度差容忍度（长句比短句多出不超过 30% 才算同一句）
 CONTAIN_RATIO = 1.3
@@ -93,17 +94,29 @@ class MergeReport:
                 f"保留 {len(self.skipped)} 组疑似同义）")
 
 
-def _norm(text: str) -> str:
-    """归一化：去空白、去标点、小写。与 Claim.normalized_text 保持一致。"""
-    t = re.sub(r"\s+", "", text or "")
-    t = re.sub(r"[，。、；：！？,.;:!?\"'“”‘’（）()【】\[\]…—\-·]", "", t)
-    return t.lower()
+# 统一复用模型层的标准化，不在 merger 里维护第二套规则。
+# 两套规则一旦分叉，测试会通过但线上合并行为与预期不一致。
+_norm = normalize_claim_text
+
+
+def _normalize_qualifiers(values) -> tuple[str, ...]:
+    """限定条件的唯一标准化方式。
+
+    两个入口（merge_claims / dedupe_exact）必须用同一个函数，
+    否则 ["忽略压缩性", "忽略压缩性"] 在一边算重复、另一边不算。
+    按集合语义处理：去空、去重、排序。
+    """
+    if not values:
+        return ()
+    cleaned = {str(v).strip() for v in values if str(v).strip()}
+    return tuple(sorted(cleaned))
 
 
 def _same_scope(a: Claim, b: Claim) -> bool:
+    """限定条件是否一致。文本相同但限定不同，绝不能合并。"""
     if (a.scope or "") != (b.scope or ""):
         return False
-    return set(a.qualifiers or []) == set(b.qualifiers or [])
+    return _normalize_qualifiers(a.qualifiers) == _normalize_qualifiers(b.qualifiers)
 
 
 def _is_substring(a: str, b: str) -> bool:
@@ -196,7 +209,7 @@ def _dedupe_key(c: Claim) -> tuple[str, str, tuple[str, ...]]:
     「差距不大（2000 元档）」和「差距不大（4000 元档）」会被合成一条，
     这正是本项目最不能犯的错。
     """
-    return (_norm(c.claim_text), c.scope or "", tuple(sorted(c.qualifiers or [])))
+    return (_norm(c.claim_text), c.scope or "", _normalize_qualifiers(c.qualifiers))
 
 
 def dedupe_exact(claims: list[Claim]) -> tuple[list[Claim], int]:

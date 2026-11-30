@@ -339,3 +339,76 @@ def test_budget_records_evidence_ids():
     assert len(rep.processed_evidence_ids) == 30
     assert len(rep.dropped_evidence_ids) == 20
     assert rep.dropped_evidence_ids[0] == "ev_030"
+
+
+# ---------------- 第二轮评审补充 ----------------
+
+def test_numeric_difference_not_merged():
+    """小数点、负号必须保留 —— 2.5 和 25 是两个命题，-5℃ 和 5℃ 也是。"""
+    cases = [
+        ("速度为2.5m/s", "速度为25m/s"),
+        ("温度为-5℃", "温度为5℃"),
+        ("增长50%", "增长5%"),
+    ]
+    for i, (t1, t2) in enumerate(cases):
+        a, b = mk(f"a{i}", t1), mk(f"b{i}", t2)
+        out, _ = merge_claims([a, b])
+        assert len(out) == 2, f"{t1} 与 {t2} 被错误合并"
+        out2, removed = dedupe_exact([a, b])
+        assert len(out2) == 2 and removed == 0, f"{t1} 与 {t2} 在 dedupe 中被错误合并"
+
+
+def test_punctuation_still_normalized():
+    """该删的标点还是要删，不能因为保留数字就把所有标点都留着。"""
+    from models.claim import normalize_claim_text as n
+
+    assert n("机翼产生升力。") == n("机翼产生升力")
+    assert n("升力，与速度平方成正比") == n("升力与速度平方成正比")
+
+
+def test_qualifiers_duplicates_consistent():
+    """两个入口对重复 qualifiers 的判断必须一致。"""
+    a = mk("c1", "升力与速度平方成正比", quals=["忽略压缩性", "忽略压缩性"])
+    b = mk("c2", "升力与速度平方成正比", quals=["忽略压缩性"])
+    out1, _ = merge_claims([a, b])
+    out2, _ = dedupe_exact([a, b])
+    assert len(out1) == 1
+    assert len(out2) == 1
+
+
+def test_normalized_text_uses_model_function():
+    """merger 必须复用模型层的标准化，不能维护第二套。"""
+    import evidence.claim_merger as m
+    from models.claim import normalize_claim_text
+
+    assert m._norm is normalize_claim_text, "merger 自己实现了 _norm，与模型层分叉了"
+
+
+def test_llm_unavailable_processed_empty():
+    """LLM 不可用时，processed 必须为空 —— 否则 Trace 虚报已分析。"""
+    llm = FakeLLM(None, available=False)
+    _, rep = extract_claims([ev(0), ev(1)], llm=llm)
+    assert len(rep.selected_evidence_ids) == 2
+    assert rep.processed_evidence_ids == []
+
+
+def test_processed_matches_actual_batches():
+    llm = FakeLLM({"claims": [ok_claim()]})
+    _, rep = extract_claims([ev(i) for i in range(30)], llm=llm)
+    assert len(rep.selected_evidence_ids) == 30
+    assert len(rep.processed_evidence_ids) == 30
+
+
+def test_non_string_qualifiers_rejected():
+    """模型返回 {"condition": "低速"} 这种对象，不能 str() 后当限定条件。"""
+    llm = FakeLLM({"claims": [ok_claim(qualifiers=[{"condition": "低速"}])]})
+    claims, rep = extract_claims([ev(0)], llm=llm)
+    assert claims == []
+    assert rep.invalid_count == 1
+
+
+def test_non_string_scope_rejected():
+    llm = FakeLLM({"claims": [ok_claim(scope={"range": "低速"})]})
+    claims, rep = extract_claims([ev(0)], llm=llm)
+    assert claims == []
+    assert rep.invalid_count == 1

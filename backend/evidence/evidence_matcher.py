@@ -217,9 +217,13 @@ def match_evidence(
                 r.review_status = "needs_review"
                 r.rationale = f"{r.rationale}（来源内部矛盾）".strip()
 
-    # 统计
+    # 统计。
+    # relation_counts 只统计「模型真实判断过」的关系。
+    # pending 记录的 relation 是占位的 "mentions"，如果一起算，
+    # 统计会显示"58 条仅提及"，而实际模型只判了 6 条 —— 数字骗人。
     for r in relations:
-        report.relation_counts[r.relation] = report.relation_counts.get(r.relation, 0) + 1
+        if r.review_status != "pending":
+            report.relation_counts[r.relation] = report.relation_counts.get(r.relation, 0) + 1
         if r.review_status == "accepted":
             report.accepted += 1
         elif r.review_status == "needs_review":

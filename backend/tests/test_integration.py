@@ -19,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from models import Claim, ClaimEvidence, Evidence, KnowledgePackage  # noqa: E402
 from models.claim import evaluate_claim_evidence  # noqa: E402
-from evidence import evidence_matcher  # noqa: E402
+from evidence import evidence_matcher
+from evidence.evidence_matcher import match_evidence  # noqa: E402
 from evidence.claim_extractor import extract_claims  # noqa: E402
 from evidence.claim_merger import merge_claims  # noqa: E402
 
@@ -230,3 +231,42 @@ def test_merge_before_match_keeps_references(monkeypatch):
     rels, _ = evidence_matcher.match_evidence(merged, evidences)
     # 合并后的内容不应该出现在关系里
     assert all(r.claim_id not in rep.id_map for r in rels)
+
+
+# ---------------- 预算截断与统计口径 ----------------
+
+def test_relation_counts_exclude_pending(monkeypatch):
+    """pending 的占位 mentions 不能算进 relation_counts。
+
+    如果不排除，报告会显示「58 条仅提及」，而模型实际只判了 6 条 ——
+    数字骗人，而且会让人误以为关系判断做得比实际多。
+    """
+    claims = [Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法",
+                    origin_evidence_ids=["ev_000"]) for i in range(10)]
+    evidences = [ev(i, f"机翼压力差产生升力，第{i}条材料补充说明") for i in range(8)]
+
+    patch_relations(monkeypatch, {})          # 全部 mentions, conf 0.5
+    rels, rep = match_evidence(claims, evidences, top_n=8, max_pairs=12)
+
+    assert rep.budget_truncated is True
+    assert rep.candidate_pairs_deferred > 0
+    # 核心断言：关系分布合计 = 实际分析的对数
+    assert sum(rep.relation_counts.values()) == rep.candidate_pairs_analyzed
+    # pending 记录仍然保留在 ClaimEvidence 里，只是不进统计
+    assert rep.pending == rep.candidate_pairs_deferred
+    assert all(r.confidence is None for r in rels if r.review_status == "pending")
+
+
+def test_pending_not_counted_in_status(monkeypatch):
+    """pending 关系不参与 Claim 状态计算。"""
+    claims = [Claim(claim_id="c1", claim_text="机翼压力差产生升力",
+                    origin_evidence_ids=["ev_000"])]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(3)]
+
+    # 全部 pending（模型不可用场景）
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8, allow_llm=False)
+    pkg = KnowledgePackage(package_id="kp", query="q", claims=claims,
+                           evidence=evidences, claim_evidences=rels).finalize()
+    assert claims[0].evidence_status == "insufficient"
+    assert claims[0].independent_source_count == 0

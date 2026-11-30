@@ -1,0 +1,263 @@
+"""Claim 抽取：把材料拆成原子主张。
+
+## 三条硬约束
+
+1. **预算 2 次**。30 条材料分两批，每批 ≤15 条。超出的材料不处理，
+   并在报告里标 budget_exhausted —— 不能假装都抽完了。
+2. **必须保留限定条件**。「2000 元档差距不大」和「差距不大」是两条 Claim，
+   丢掉 scope/qualifiers 会让下游误判适用范围。
+3. **不同说法不合并**。这一步只负责抽，合并交给 claim_merger。
+   抽取时如果把两个相似但范围不同的说法合成一条，后面无法拆开。
+
+## 为什么不让模型直接输出 ClaimEvidence
+
+抽取和关系判断是两次独立判断：
+- 抽取回答"材料里有哪些主张"
+- 关系判断回答"这条主张被哪些材料支持或反驳"
+
+合在一起做，模型容易倾向于"抽那些好判断关系的"，会漏掉孤立但有价值的说法。
+
+## origin_evidence_ids 的含义
+
+只表示「这条主张是从哪几条材料里读出来的」，**不代表这些材料支持它**。
+支持/反驳由 ClaimEvidence 决定。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from llm_client import LLMClient, parse_json_loose
+from models import Claim, ClaimType, Evidence
+
+# 每批材料数。实测 15 条会把同一件事抽到两批里各一条（跨批看不见彼此），
+# 20 条能让 16 条材料一次处理完，重复从 14 条降到 11 条。
+# 代价是单批 token 更多，材料特别长时可手动调小。
+BATCH_SIZE = 20
+MAX_CALLS = 2            # 预算：最多 2 次调用
+MAX_CLAIM_CHARS = 120    # 超长说明没切分，直接判为不合法
+
+SYSTEM_PROMPT = """从材料中提取「原子主张」。
+
+一条主张 = 一个可以判断真假的命题。
+
+要求：
+1. 一条只讲一个意思。不要把「避障强」和「耗材贵」写进同一句。
+2. **保留限定条件**：
+   - scope 写适用范围（如「2000 元档」「固定翼巡航」「南方潮湿地区」），没有就 null
+   - qualifiers 写前提条件（如「忽略黏性效应」「不考虑促销价」），没有就 []
+   丢掉限定会让下游误以为这个结论适用于所有情况。
+3. **相似但限定不同的说法要分开**，不要合并。例如：
+   「2000 元档石头和追觅差距不大」与「石头的避障明显更好」
+   是两条，不是一条。
+4. 材料里没有明确主张的（纯背景、纯情绪、纯反问），不要硬抽。
+5. claim_text 不超过 60 字，必须能判断真假。不要写「值得考虑」「因人而异」。
+6. **同一件事只抽一条**。多篇材料讲同一个意思的，合并成一条，
+   origin_evidence_ids 填所有相关材料编号。
+   但如果适用范围、前提条件、程度不同，必须分开各抽一条。
+   例：多篇都说「升力超过重力就能起飞」→ 只抽一条，来源填多篇。
+       一篇说「2000 元档差距不大」，另一篇说「4000 元档差距明显」→ 抽两条。
+7. origin_evidence_ids 填材料编号（ev_xxx），至少一条。
+
+严格输出 JSON：
+{
+  "claims": [
+    {
+      "claim_text": "...",
+      "claim_type": "fact | mechanism | experience | opinion | recommendation",
+      "explanation": "从材料哪里看出来的，20 字以内",
+      "topic": "主题",
+      "scope": "适用范围或 null",
+      "qualifiers": ["前提条件"],
+      "origin_evidence_ids": ["ev_xxx"]
+    }
+  ]
+}"""
+
+
+@dataclass
+class ExtractReport:
+    """抽取过程的体检报告，进 Trace。"""
+
+    input_count: int = 0
+    batches_planned: int = 0
+    batches_done: int = 0
+    calls: int = 0
+    output_count: int = 0
+    invalid_count: int = 0
+    dropped_materials: int = 0        # 因预算没处理的材料数
+    budget_exhausted: bool = False
+    errors: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "input_count": self.input_count,
+            "batches_planned": self.batches_planned,
+            "batches_done": self.batches_done,
+            "calls": self.calls,
+            "output_count": self.output_count,
+            "invalid_count": self.invalid_count,
+            "dropped_materials": self.dropped_materials,
+            "budget_exhausted": self.budget_exhausted,
+            "errors": self.errors,
+        }
+
+    def summary_line(self) -> str:
+        s = f"{self.input_count} 条材料 → {self.output_count} 条主张（{self.calls} 次调用）"
+        if self.dropped_materials:
+            s += f"，{self.dropped_materials} 条材料因预算未处理"
+        return s
+
+
+def _build_user_prompt(batch: list[Evidence], query: str, start_no: int = 1) -> str:
+    lines = []
+    if query:
+        lines.append(f"要回答的问题：{query}\n")
+    lines.append("材料：")
+    for i, ev in enumerate(batch, start_no):
+        body = (ev.content or "").replace("\n", " ").strip()
+        if len(body) > 500:
+            body = body[:500] + "…"
+        title = ev.title or "（无标题）"
+        lines.append(f"[{ev.evidence_id}] {title}")
+        lines.append(f"    来源：{ev.source_name or ev.source_type}　类型：{ev.content_type}")
+        lines.append(f"    正文：{body}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _to_claim(raw: dict, cid: str, allowed_evidence: set[str]) -> Claim:
+    """把模型输出转成 Claim，并做校验。
+
+    校验不通过会抛异常，由调用方计入 invalid。
+    """
+    text = (raw.get("claim_text") or "").strip()
+    if not text:
+        raise ValueError("claim_text 为空")
+    if len(text) > MAX_CLAIM_CHARS:
+        raise ValueError(f"claim_text 过长（{len(text)} 字），说明没切分")
+
+    ctype = raw.get("claim_type")
+    if ctype not in {"fact", "mechanism", "experience", "opinion", "recommendation"}:
+        ctype = "fact"
+
+    origin = [e for e in (raw.get("origin_evidence_ids") or []) if e in allowed_evidence]
+    if not origin:
+        raise ValueError("没有有效的 origin_evidence_ids")
+
+    scope = raw.get("scope")
+    scope = str(scope).strip() if scope and str(scope).lower() not in ("null", "none") else None
+
+    quals = raw.get("qualifiers") or []
+    if not isinstance(quals, list):
+        quals = []
+    quals = [str(q).strip() for q in quals if str(q).strip()]
+
+    topic = raw.get("topic")
+    topic = str(topic).strip() if topic and str(topic).lower() not in ("null", "none") else None
+
+    return Claim(
+        claim_id=cid,
+        claim_text=text,
+        claim_type=ctype,                      # type: ignore[arg-type]
+        explanation=(raw.get("explanation") or "")[:80],
+        topic=topic,
+        scope=scope,
+        qualifiers=quals,
+        origin_evidence_ids=origin,
+    )
+
+
+def extract_claims(
+    evidences: list[Evidence],
+    query: str = "",
+    batch_size: int = BATCH_SIZE,
+    max_calls: int = MAX_CALLS,
+    llm: LLMClient | None = None,
+) -> tuple[list[Claim], ExtractReport]:
+    """从材料抽取 Claim。
+
+    Args:
+        evidences: 材料列表。超过 max_calls × batch_size 的部分不处理。
+        max_calls: 硬预算，默认 2。
+
+    Returns:
+        (Claim 列表, 报告)。失败批次会在报告里记明，不会抛异常。
+    """
+    report = ExtractReport(input_count=len(evidences))
+    if not evidences:
+        return [], report
+
+    capacity = batch_size * max_calls
+    if len(evidences) > capacity:
+        report.dropped_materials = len(evidences) - capacity
+        report.budget_exhausted = True
+        report.errors.append(
+            f"材料 {len(evidences)} 条超过预算容量 {capacity} 条，"
+            f"后 {report.dropped_materials} 条未处理"
+        )
+        evidences = evidences[:capacity]
+
+    batches = [evidences[i:i + batch_size] for i in range(0, len(evidences), batch_size)]
+    report.batches_planned = len(batches)
+
+    client = llm or LLMClient()
+    if not client.available:
+        report.errors.append("LLM 不可用，未执行抽取")
+        return [], report
+
+    claims: list[Claim] = []
+    for bi, batch in enumerate(batches, 1):
+        allowed = {ev.evidence_id for ev in batch}
+        try:
+            raw = client.chat_json(
+                system=SYSTEM_PROMPT,
+                user=_build_user_prompt(batch, query),
+                max_tokens=2400,
+                temperature=0.2,
+            )
+        except Exception as exc:                          # noqa: BLE001
+            report.errors.append(f"第 {bi} 批调用异常：{type(exc).__name__}")
+            continue
+        finally:
+            report.calls += 1
+
+        if raw is None:
+            report.errors.append(f"第 {bi} 批返回无法解析")
+            continue
+
+        items = raw.get("claims") if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            report.errors.append(f"第 {bi} 批结构不对：期望 {{'claims': [...]}}")
+            continue
+
+        ok = 0
+        for item in items:
+            if not isinstance(item, dict):
+                report.invalid_count += 1
+                continue
+            try:
+                cid = f"cl_b{bi}_{ok + 1:03d}"
+                claims.append(_to_claim(item, cid, allowed))
+                ok += 1
+            except Exception as exc:                      # noqa: BLE001
+                report.invalid_count += 1
+                report.errors.append(f"第 {bi} 批有不合法的 Claim：{str(exc)[:60]}")
+
+        report.batches_done += 1
+
+    report.output_count = len(claims)
+    return claims, report
+
+
+def extract_from_json_file(path: str, query: str = "") -> tuple[list[Claim], ExtractReport]:
+    """便捷入口：直接从 normalizer 导出的 JSON 读材料。"""
+    import json
+    from pathlib import Path
+
+    from models.evidence import Evidence as Ev
+
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    items = data.get("items") if isinstance(data, dict) else data
+    evs = [Ev(**{k: v for k, v in it.items() if k in Ev.model_fields}) for it in (items or [])]
+    return extract_claims(evs, query)

@@ -317,3 +317,73 @@ def test_relation_distribution_equation(monkeypatch):
     _, rep = match_evidence(claims, evidences, top_n=8, max_pairs=12)
     assert sum(rep.relation_counts.values()) == rep.candidate_pairs_analyzed
     assert rep.candidate_pairs_analyzed + rep.candidate_pairs_deferred == rep.candidate_pairs_total
+
+
+# ---------------- Q1-a：预算分配的覆盖公平性 ----------------
+
+def test_no_claim_starved_by_budget(monkeypatch):
+    """20 条 Claim 争 36 对预算，不能有人一条都分不到。
+
+    这是 Q1-a 的核心验收：按全局分数取前 36 对时，
+    低分 Claim 会一条都没有 —— 而低分往往意味着表述不典型，
+    恰恰可能是最有价值的新观点。
+    """
+    claims = [
+        Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法，内容足够长以便匹配",
+              origin_evidence_ids=["ev_000"])
+        for i in range(20)
+    ]
+    evidences = [
+        ev(i, f"机翼压力差产生升力，第{i}条材料补充说明")
+        for i in range(10)
+    ]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8)
+
+    # 预算没超
+    assert rep.candidate_pairs_analyzed <= rep.candidate_pairs_total
+    # 每条 Claim 都分到了
+    assert rep.claims_without_analysis == [], \
+        f"有 Claim 一条候选都没分析：{rep.claims_without_analysis}"
+    assert all(v >= 1 for v in rep.per_claim_analyzed.values())
+
+
+def test_base_quota_respected(monkeypatch):
+    """每条 Claim 先拿 2 个，剩余才按分数分。"""
+    claims = [Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力{i}，描述足够长",
+                    origin_evidence_ids=["ev_000"]) for i in range(12)]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(8)]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8)
+
+    # 12 条 × 2 = 24 是基础配额，剩下的 12 对按分数分
+    assert all(rep.per_claim_analyzed[c] >= 2 for c in rep.per_claim_analyzed)
+
+
+def test_per_claim_deferred_recorded(monkeypatch):
+    """被跳过的候选要按 Claim 记下来，否则 Trace 说不清谁没查。"""
+    claims = [Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力{i}，描述足够长以便匹配",
+                    origin_evidence_ids=["ev_000"]) for i in range(10)]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(8)]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8)
+
+    assert rep.budget_truncated is True
+    total_deferred = sum(rep.per_claim_deferred.values())
+    assert total_deferred == rep.candidate_pairs_deferred
+    # analyzed + deferred == total
+    assert rep.candidate_pairs_analyzed + rep.candidate_pairs_deferred == rep.candidate_pairs_total
+
+
+def test_allow_llm_false_marks_all_unanalyzed(monkeypatch):
+    """不启用模型时，所有 Claim 都要标成未分析，不能留空 dict。"""
+    claims = [Claim(claim_id="c1", claim_text="机翼压力差产生升力，描述足够长",
+                    origin_evidence_ids=["ev_000"])]
+    evidences = [ev(i, f"机翼压力差产生升力，材料{i}") for i in range(5)]
+
+    rels, rep = match_evidence(claims, evidences, allow_llm=False)
+    assert rep.per_claim_analyzed == {"c1": 0}
+    assert rep.claims_without_analysis == ["c1"]

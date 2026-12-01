@@ -68,7 +68,8 @@ class TraceRepository:
             if e["stage"] == "retrieving":
                 budget.update({k: d[k] for k in ("evidence_count", "raw", "merged",
                                                  "calls", "queries", "channels",
-                                                 "per_channel", "truncated")
+                                                 "per_channel", "truncated",
+                                                 "errors", "failed")
                                if k in d})
             elif e["stage"] == "extracting":
                 budget.update({k: d[k] for k in ("llm_calls", "claims", "invalid",

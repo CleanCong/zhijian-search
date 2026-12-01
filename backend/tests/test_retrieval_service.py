@@ -174,3 +174,46 @@ def test_retrieve_by_plan_dedups_same_pair(patch_search):
     ])
     evs, rep = rs.retrieve_by_plan(plan, per_query=2)
     assert len(patch_search) == 1
+
+
+def test_channel_failure_recorded_not_swallowed(monkeypatch):
+    """渠道失败要留下痕迹，不能被当成"没搜到"。
+
+    系统不崩只是最低要求。还得能回答：
+    成功渠道的结果在不在？失败渠道有没有记录？结果里能不能看出降级？
+    """
+    def fake_search(query, count=10, channel="zhihu", timeout=30):
+        if channel == "global":
+            raise ZhihuError("全网接口 502")
+        return [{"ContentID": f"zhihu_{i}", "Title": f"{query}-{i}"} for i in range(count)]
+
+    monkeypatch.setattr(rs, "search", fake_search)
+    monkeypatch.setattr(rs, "normalize_batch",
+                        lambda items: ([make_evidence(i) for i in range(len(items))],
+                                       FakeNormReport()))
+
+    evs, rep = rs.retrieve_multi("q", channels=("zhihu", "global"), per_query=3)
+
+    # 成功渠道的结果还在
+    assert len(evs) == 3
+    assert rep.per_channel == {"zhihu": 3}          # 失败渠道不产生结果
+    # 失败被记录
+    assert rep.calls == 2
+    assert any("502" in e for e in rep.errors)
+    # 能看出这是降级，不是零结果
+    assert "global" in rep.channels                 # 计划里有它
+    assert rep.per_channel.get("global", 0) == 0    # 但实际没拿到
+
+
+def test_all_failed_is_not_empty_result(monkeypatch):
+    """全部失败必须能被区分于"搜到了但是空的"。"""
+    def fake_search(**kw):
+        raise ZhihuError("接口全挂")
+
+    monkeypatch.setattr(rs, "search", fake_search)
+    evs, rep = rs.retrieve_multi("q", channels=("zhihu",), per_query=3)
+
+    assert evs == []
+    assert rep.raw_total == 0
+    assert len(rep.errors) >= 1                    # 有错误记录
+    assert rep.calls == 1                          # 尝试过了

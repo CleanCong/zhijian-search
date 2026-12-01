@@ -30,6 +30,17 @@ BATCH_SIZE = 12
 MAX_BATCHES = 3
 MAX_PAIRS = BATCH_SIZE * MAX_BATCHES
 
+# 每条 Claim 优先获得的基础配额（Q1-a 的公平性要求）
+#
+# 为什么不能按全局分数取前 36 对：
+#   实测 22 条 Claim、176 对候选，按分数排序取 36 对，
+#   结果 14 条 Claim 被判 partially_supported —— 不是证据不足，
+#   是它们的候选分数低，一条都没轮到分析。
+#   而分数低往往意味着"表述不典型"，恰恰可能是最有价值的新观点。
+#
+# 先给每条 2 个候选（覆盖），剩下的按分数分配（深度）。
+BASE_QUOTA_PER_CLAIM = 2
+
 VALID_RELATIONS = set(RELATION_LABELS.keys())
 
 
@@ -46,6 +57,12 @@ class MatchReport:
     rejected: int = 0
     pending: int = 0
     relation_counts: dict[str, int] = field(default_factory=dict)
+
+    # 每条 Claim 的分析情况。用于回答「为什么这条没证据」：
+    # analyzed=0 说明预算没轮到它，不是材料里没有。
+    per_claim_analyzed: dict[str, int] = field(default_factory=dict)
+    per_claim_deferred: dict[str, int] = field(default_factory=dict)
+    claims_without_analysis: list[str] = field(default_factory=list)
 
     # 预算截断情况：候选总对数、实际分析、因预算跳过
     candidate_pairs_total: int = 0
@@ -67,6 +84,9 @@ class MatchReport:
             "pending": self.pending,
             "relations": self.relation_counts,
             "candidate_pairs_total": self.candidate_pairs_total,
+            "per_claim_analyzed": self.per_claim_analyzed,
+            "per_claim_deferred": self.per_claim_deferred,
+            "claims_without_analysis": self.claims_without_analysis,
             "candidate_pairs_analyzed": self.candidate_pairs_analyzed,
             "candidate_pairs_deferred": self.candidate_pairs_deferred,
             "budget_truncated": self.budget_truncated,
@@ -105,17 +125,41 @@ def match_evidence(
     if not candidates:
         return [], report
 
-    # 预算截断：按分数取前 max_pairs 对，其余标 pending
+    # 预算分配：先保证覆盖，再按分数分配剩余
+    #
+    # 如果按全局分数取前 N 对，低分 Claim 会一条都分不到（Q1-a）。
+    # 改成两轮：
+    #   第一轮 每条 Claim 先拿 base 个候选（覆盖）
+    #   第二轮 剩余预算按分数分配（深度）
     deferred = []
     if len(candidates) > max_pairs:
-        candidates.sort(key=lambda c: c.score, reverse=True)
-        deferred = candidates[max_pairs:]
-        candidates = candidates[:max_pairs]
+        by_claim: dict[str, list] = {}
+        for c in candidates:
+            by_claim.setdefault(c.claim_id, []).append(c)
+        for items in by_claim.values():
+            items.sort(key=lambda x: x.score, reverse=True)
+
+        # Claim 太多时，基础配额要跟着降，否则一轮就超预算
+        base = min(BASE_QUOTA_PER_CLAIM, max_pairs // max(len(by_claim), 1))
+
+        selected = []
+        for items in by_claim.values():
+            selected.extend(items[:base])
+            del items[:base]
+
+        remaining = max_pairs - len(selected)
+        rest = [c for items in by_claim.values() for c in items]
+        rest.sort(key=lambda x: x.score, reverse=True)
+        selected.extend(rest[:max(remaining, 0)])
+        deferred = rest[max(remaining, 0):]
+
+        candidates = selected
         report.candidate_pairs_deferred = len(deferred)
         report.budget_truncated = True
         report.errors.append(
-            f"候选 {report.candidate_pairs_total} 对超过预算 {max_pairs} 对，"
-            f"按分数取前 {max_pairs} 对，其余 {len(deferred)} 对标为待分析"
+            f"候选 {report.candidate_pairs_total} 对超过预算 {max_pairs} 对："
+            f"每条 Claim 先分 {base} 个保证覆盖，剩余按分数分配，"
+            f"{len(deferred)} 对标为待分析"
         )
 
     by_claim = {c.claim_id: c for c in claims}
@@ -130,6 +174,16 @@ def match_evidence(
                 relation="mentions", confidence=None,
                 rationale="未启用模型判断", review_status="pending",
             ))
+        # 没启用模型 = 一条都没真判，全部标未分析。
+        # 不填的话 per_claim_analyzed 会是空 dict，
+        # 下游无法区分「没轮到」和「判了但没证据」。
+        for c in claims:
+            report.per_claim_analyzed[c.claim_id] = 0
+            skipped = sum(1 for d in deferred if d.claim_id == c.claim_id)
+            if skipped:
+                report.per_claim_deferred[c.claim_id] = skipped
+            report.claims_without_analysis.append(c.claim_id)
+        return relations, report
         report.pending = len(relations)
         return relations, report
 
@@ -140,6 +194,16 @@ def match_evidence(
     judged, errors = classify_relations(pairs)
     report.errors.extend(errors)
     report.candidate_pairs_analyzed = len(pairs)
+
+    # 按 Claim 统计分析与跳过数（Q1-b 的可追溯性）
+    for c in claims:
+        analyzed = sum(1 for p in pairs if p[0].claim_id == c.claim_id)
+        skipped = sum(1 for d in deferred if d.claim_id == c.claim_id)
+        report.per_claim_analyzed[c.claim_id] = analyzed
+        if skipped:
+            report.per_claim_deferred[c.claim_id] = skipped
+        if analyzed == 0:
+            report.claims_without_analysis.append(c.claim_id)
 
     seen: set[tuple[str, str]] = set()
 

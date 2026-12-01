@@ -131,3 +131,27 @@ def test_store_is_idempotent():
 
     hit = lookup_package("重复写")
     assert hit.package_id == "kp_second"
+
+
+def test_version_change_causes_miss_not_just_key_diff():
+    """行为级：切版本后，同一问题必须变成未命中。
+
+    只断言 package_key 不同是不够的 —— 键变了但查询逻辑没改，
+    照样能命中旧缓存。
+    """
+    pkg = build_mock_package()
+    package_repo.save(pkg)
+    store_package("版本测试", pkg.package_id)
+
+    assert lookup_package("版本测试").hit is True
+
+    original = cache_service.MATCH_PROMPT_VERSION
+    try:
+        cache_service.MATCH_PROMPT_VERSION = "v2"
+        hit = lookup_package("版本测试")
+        assert hit.hit is False, "切了版本却还能命中旧缓存"
+    finally:
+        cache_service.MATCH_PROMPT_VERSION = original
+
+    # 切回来应该又能命中（键是确定的）
+    assert lookup_package("版本测试").hit is True

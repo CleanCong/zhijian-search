@@ -131,6 +131,11 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         "channels": ret_report.channels,
                         "per_channel": ret_report.per_channel,
                         "truncated": ret_report.budget_truncated,
+                        # 渠道失败必须记下来。
+                        # 不记的话，"搜索失败"会被误读成"搜索无结果"，
+                        # 用户看到的是"没找到相关证据"而不是"没搜到"。
+                        "errors": ret_report.errors[:5],
+                        "failed": bool(ret_report.errors),
                     }
                     task_service.set_fields(
                         task_id,

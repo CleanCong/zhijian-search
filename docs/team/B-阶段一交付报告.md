@@ -3,9 +3,9 @@
 > 记录时间 2026-11-30　｜　对应提交：B 阶段一（单文件预览 `前端界面_单文件预览.html`）
 > 定位：**历史记录，不覆盖**。后续对照用。
 
-> ⚠️ 本报告的判断来自对打包产物的静态分析（175KB HTML）和一张运行截图，
-> **没有在本地运行项目，也没有拿到源码仓库**。
-> 结论标注了「已确认」和「推测」，请以 B 自己的说明为准。
+> ⚠️ 初版基于打包产物（175KB HTML）和截图的静态分析。
+> 后拿到源码（commit `e227e8d`）复核，**修正了两处误判**，见文末「修正记录」。
+> 仍然**没有运行项目**，所以交互行为未经实测。
 
 ---
 
@@ -17,14 +17,14 @@
 |---|---|---|---|
 | B1 | React 项目初始化 | ✅ 已确认 | Vite 打包产物，175KB 单文件 |
 | B2 | TypeScript 类型 | ✅ 已确认 | 字段名与契约一致，不像手写猜的 |
-| B3 | API Client | ❌ **未做** | 全文无业务 `fetch`，唯一一处是 Vite 的 modulepreload polyfill |
+| B3 | API Client | 🔶 **代码写了，页面没接** | `api/` 四个文件完整（client + generation/knowledge/dialogue），但 `App.tsx`、`KnowledgePanel.tsx`、`usePlayer.ts` 全部 `import` mock JSON |
 | B4 | 播放器 | ✅ 已确认 | `useState` 管 depth / isPlaying / currentFrame 三个状态，有 seek、togglePlay、点进度条跳帧 |
 | B5 | 知识展示 | 🔶 完成但有缺陷 | 术语、主要说法、争议、未解问题、关联问题都有，见第三节 |
 | B6 | Script Generator | ❌ 未做 | 脚本数据是内嵌常量 |
 | B7 | Depth Adapter | ✅ **前端部分做了** | 见下 |
 | B8 | TTS | ❌ 未做 | 无音频元素 |
 | B9 | 追问 | 🔶 占位 | 标注"追问功能即将接入" |
-| B10 | 集成 | ❌ 未做 | 无 API 调用 |
+| B10 | 集成 | ❌ 未做 | 页面数据全部来自 mock |
 
 ### B7 的确认依据
 
@@ -91,17 +91,32 @@ viewpoints.map((s, c) => {
 
 → 已归入 **B-F1**
 
-### P1 · 低可信 Claim 被直接过滤掉
+### P1 · 低可信 Claim：争议区折叠了，主列表直接删掉了
 
-截图里"主要说法"只显示 3 条。代码里：
+这里要分开说，**B 做对了一半**。
+
+**做对的部分**——争议卡片内的低可信主张是折叠，不是删除：
 
 ```tsx
-data.claims.filter(c => c.display_confidence !== 'low')
+// ControversyPanel.tsx:34
+// 引用了低可信主张的一方默认收起，点开可看原因与来源。
+{weak && <span className="weak-tag">支撑较弱 · 已收起</span>}
 ```
 
-这会让 `insufficient` 的 Claim 完全消失。用户看不到"系统自己承认证据不足"的部分，**这恰恰是最该让用户看到的**。
+**有问题的部分**——「主要说法」列表直接用 filter 删掉：
 
-→ 已归入 **B-F2**
+```tsx
+// KnowledgePanel.tsx:13
+const mainClaims = data.claims.filter(c => c.display_confidence !== 'low')
+```
+
+**最严重的情况**：一条 `display_confidence === 'low'` 的 Claim，如果**没有被任何争议引用**，就两处都看不到——既不在主列表（被 filter 掉），也不在争议卡片里（没被引用）。
+
+用户完全不知道它存在。
+
+而这恰恰是最该让用户看到的：系统自己承认"这条证据不足"。
+
+→ 已归入 **B-F2**。修复时要覆盖「孤儿低可信 Claim」这种情况。
 
 ### P1 · 争议只渲染第一条
 
@@ -113,13 +128,39 @@ data.controversies[0]
 
 → 已归入 **B-F2**
 
-### P1 · 完全没接 API
+### P1 · API client 写完了，但页面没用它
 
-全文 `/api/v1` 零次出现。
+初版报告写的是"完全没接 API"，**这是误判**，源码里 `api/` 四个文件是完整的：
 
-现在是一个「静态预览页」，不是「接了后端的应用」。看成真实接口是另一块活：轮询、错误处理、加载态、切深度调接口。
+```
+frontend/src/api/client.ts        BASE = '/api/v1'，统一响应处理
+frontend/src/api/generation.ts    建任务 / 查状态 / 取结果 / 切深度
+frontend/src/api/knowledge.ts     取知识包 / 关联问题
+frontend/src/api/dialogue.ts      追问
+```
 
-→ 已归入 **B3 / B10**
+`generation.ts` 里还用了 OpenAPI 生成类型：
+
+```ts
+type CreateGenerationRequest = components['schemas']['CreateGenerationRequest']
+```
+
+**问题在于页面没用它**：
+
+```tsx
+// App.tsx:6
+import scriptData from './mock/script.json'
+// KnowledgePanel.tsx:1
+import packageData from '../../mock/package.json'
+// usePlayer.ts:2
+import scriptData from '../../mock/script.json'
+```
+
+所以现状是：**接口层就绪，视图层还挂在 mock 上**。
+
+接上去需要补的是运行时逻辑，不是接口封装：轮询、加载态、错误态、切深度调接口。
+
+→ 已归入 **B10**（不是 B3）
 
 ### P2 · 类型与后端有偏差
 
@@ -163,7 +204,11 @@ data.controversies[0]
 不能做的：接后端、生成脚本、播放音频、追问
 ```
 
-**用一句话概括：把"讲什么"的界面做出来了，但"讲什么"还是写死的。**
+**用一句话概括：界面和接口层都做了，只是还没接上。**
+
+补充：B 自己的交付说明（`progress/B/阶段一-B1-B4-交付说明.md`）写得清楚，
+包括 B3 的四次联调记录（health / 建任务 / 轮询 / 取结果）。这份说明比本报告更可信，
+因为它来自实现者。本报告的价值只在于**从外部挑出实现者自己没注意到的语义问题**。
 
 这符合阶段一的定位（先出可见成果），所以**不算延误**。但阶段二必须把 B3、B6 补上，否则页面永远是演示品。
 
@@ -177,7 +222,7 @@ data.controversies[0]
 | 低可信 Claim 被过滤 | B-F2 |
 | 争议只显示第一条 | B-F2 |
 | 类型与后端不一致 | B-F3 |
-| API Client 未实现 | B3 → B10 |
+| API client 已写、页面未接入 | B10 |
 | 播放器用全局时间轴 | B-F5 |
 | 无测试 | 全阶段补齐 |
 | 那行不明小字 | 待 B 确认 |
@@ -191,3 +236,22 @@ data.controversies[0]
 但三个 P1 问题（争议字段用错、低可信被过滤、只显示第一条争议）都指向同一件事：**展示层对"证据状态"的理解还不够细**。
 
 这不是写代码能力的问题，是契约里那几个字段的语义还没有真正吃透。建议在动手 B6 之前，先把 `CONTRACTS.md` 第 2.2–2.3 节再读一遍——B6 要处理的就是同一批字段。
+
+
+---
+
+## 八、修正记录
+
+拿到源码（`e227e8d`）后复核，修正了两处判断：
+
+| 项 | 初版判断 | 修正后 | 依据 |
+|---|---|---|---|
+| `types/api.ts` | 手写类型 | **openapi-typescript 自动生成** | 文件头有 `auto-generated` 声明 |
+| API Client | 完全没做 | **写了 4 个模块，页面未接入** | `api/*.ts` 完整，但三个组件 import mock |
+
+**误判原因**：初版只能 grep 打包产物，`/api/v1` 在压缩后被拆散，`fetch` 也只搜到 Vite 的 polyfill。
+
+**教训**：打包产物的静态分析不能作为"有没有实现"的判据。
+以后这类判断要拿到源码再做，或者直接问 B。
+
+其余判断（争议渲染取错字段、低可信被过滤、只显示第一条争议、四类型偏差）**在源码中仍成立**——这几处在未改动的组件里。

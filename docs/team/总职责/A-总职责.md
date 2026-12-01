@@ -1,7 +1,7 @@
 # A · 知识提取与组织 · 任务书
 
 > 生效 2026-11-29　｜　唯一交接对象：**KnowledgePackage**
-> 开工前必读：[`CONTRACTS.md`](./CONTRACTS.md)（公共契约）。本文只讲你的活，契约不重复。
+> 开工前必读：[`CONTRACTS.md`](../契约/CONTRACTS.md)（公共契约）。本文只讲你的活，契约不重复。
 
 ---
 
@@ -132,7 +132,7 @@ C 调这个，B 消费结果。**不要在入口里返回半成品或随意拼�
 
 ## 六之二、你必须遵守的资源约束
 
-详见 [`CONSTRAINTS.md`](./CONSTRAINTS.md)。和你直接相关的两条：
+详见 [`CONSTRAINTS.md`](../契约/CONSTRAINTS.md)。和你直接相关的两条：
 
 ### LLM 调用上限：Claim Extractor 只有 2 次
 

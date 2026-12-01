@@ -98,7 +98,7 @@ data.controversies[0]
 
 ---
 
-### B2-4 · API Client 健壮性（P2 / M1，可并行）
+### B2-4 · API Client 健壮性（P2 / **M2**）
 
 **七种情况**
 
@@ -240,8 +240,23 @@ const audioTime = (elapsed_ms - scene.start_ms) / 1000
 
 | 里程碑 | 内容 |
 |---|---|
-| M1 | B2-1 至 B2-6，完成展示修复和 Script/Depth，提供 Script JSON 给 A/C 联调 |
-| M2 | B2-7 至 B2-9，完成 Scene/TTS/追问，提供真实音频 |
+| M1 | **B2-1 / B2-2 / B2-3 / B2-5 / B2-6**，完成展示修复和 Script/Depth |
+| M2 | **B2-4 / B2-7 / B2-8 / B2-9**，完成 Client 健壮性、Scene/TTS、追问 |
+
+**B2-4 推到 M2 的原因**：M1 已同时承担三个返工（B2-1/2/3）和两个核心新建（B2-5/6），
+负载是三人中最重的。API Client 的健壮性可以等真实联调暴露问题后再补。
+
+### M1 的两个交付节点
+
+```
+M1 前半段：Script Generator 最小可用版
+           —— 能消费真实包、生成合法 Script，先跑通主流程
+
+M1 后半段：补 disputed / insufficient / 多争议 / 非法引用等边界
+           —— 并完成 Depth Adapter
+```
+
+**不要一次性追求完整功能而拖住整个 M1。**
 | M3 | 真实 API 全链路，清除生产链路对 Mock 的依赖 |
 
 ---

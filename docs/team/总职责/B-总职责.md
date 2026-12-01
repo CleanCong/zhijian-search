@@ -1,7 +1,7 @@
 # B · 内容生成与前端播放器 · 任务书
 
 > 生效 2026-11-29　｜　唯一交接对象：**Script + 前端播放器**
-> 开工前必读：[`CONTRACTS.md`](./CONTRACTS.md)（公共契约）。本文只讲你的活。
+> 开工前必读：[`CONTRACTS.md`](../契约/CONTRACTS.md)（公共契约）。本文只讲你的活。
 
 ---
 
@@ -164,7 +164,7 @@ def generate_script(
 
 ## 六之二、你必须遵守的资源约束
 
-详见 [`CONSTRAINTS.md`](./CONSTRAINTS.md)。和你直接相关的两条：
+详见 [`CONSTRAINTS.md`](../契约/CONSTRAINTS.md)。和你直接相关的两条：
 
 ### TTS 主选阿里云 CosyVoice v3-flash
 

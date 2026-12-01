@@ -11,6 +11,17 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from api.errors import ApiException, INVALID_QUERY, TASK_NOT_READY
+from api.schemas.generation import (
+    GenerationResultData,
+    GenerationResultResponse,
+    GenerationTaskData,
+    GenerationTaskResponse,
+    SwitchDepthData,
+    SwitchDepthResponse,
+    StageInfo,
+    CancelData,
+    CancelResponse,
+)
 from api.schemas.response import CreateGenerationRequest, SwitchDepthRequest, ok
 from services.generation_service import start_generation
 from services.mock_data import build_mock_script
@@ -24,26 +35,32 @@ def _rid(request: Request) -> str:
     return getattr(request.state, "request_id", "")
 
 
-@router.post("/generations", status_code=202)
-def create_generation(payload: CreateGenerationRequest, request: Request):
+@router.post("/generations", status_code=202, response_model=GenerationTaskResponse)
+def create_generation(payload: CreateGenerationRequest, request: Request) -> GenerationTaskResponse:
     if not payload.query.strip():
         raise ApiException(INVALID_QUERY, "问题不能为空")
     task_id = start_generation(payload.query, payload.depth)
-    return ok({
-        "task_id": task_id,
-        "status": "queued",
-        "progress": 0,
-        "message": "任务已创建",
-    }, _rid(request))
+    return GenerationTaskResponse(
+        data=GenerationTaskData(task_id=task_id, status="queued", progress=0, message="任务已创建"),
+        request_id=_rid(request),
+    )
 
 
-@router.get("/generations/{task_id}")
-def get_generation(task_id: str, request: Request):
-    return ok(task_service.get(task_id).snapshot(), _rid(request))
+@router.get("/generations/{task_id}", response_model=GenerationTaskResponse)
+def get_generation(task_id: str, request: Request) -> GenerationTaskResponse:
+    snap = task_service.get(task_id).snapshot()
+    snap["stages"] = [StageInfo(**st) for st in snap.get("stages", [])]
+    return GenerationTaskResponse(data=GenerationTaskData(**snap), request_id=_rid(request))
 
 
-@router.get("/generations/{task_id}/result")
-def get_result(task_id: str, request: Request):
+@router.get("/generations/{task_id}/result", response_model=GenerationResultResponse)
+def get_result(task_id: str, request: Request) -> GenerationResultResponse:
+    """返回完整结果。
+
+    package 和 script 使用真实 Pydantic 模型，
+    OpenAPI 会生成对 KnowledgePackage / Script 的 $ref，
+    前端因此能静态访问 package.claims、script.scenes 等嵌套字段。
+    """
     task = task_service.get(task_id)
     if task.status not in ("completed", "partial_failed"):
         raise ApiException(TASK_NOT_READY, f"任务尚未完成（当前 {task.status}）",
@@ -52,21 +69,24 @@ def get_result(task_id: str, request: Request):
     pkg = get_package(task.package_id) if task.package_id else None
     script = get_script(task.script_id) if task.script_id else None
 
-    return ok({
-        "task_id": task.task_id,
-        "package_id": task.package_id,
-        "script_id": task.script_id,
-        "depth": task.depth,
-        "status": task.status,
-        "warnings": task.warnings,
-        "package": pkg.model_dump() if pkg else None,
-        "script": script.model_dump() if script else None,
-        "trace": task.stages,
-    }, _rid(request))
+    return GenerationResultResponse(
+        data=GenerationResultData(
+            task_id=task.task_id,
+            package_id=task.package_id,
+            script_id=task.script_id,
+            depth=task.depth,
+            status=task.status,
+            warnings=task.warnings,
+            package=pkg,
+            script=script,
+            trace=[StageInfo(**st) for st in task.stages],
+        ),
+        request_id=_rid(request),
+    )
 
 
-@router.post("/generations/{task_id}/script")
-def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request):
+@router.post("/generations/{task_id}/script", response_model=SwitchDepthResponse)
+def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request) -> SwitchDepthResponse:
     """切换讲解深度：只重生成脚本，不重新检索、不重建知识包。"""
     task = task_service.get(task_id)
     if not task.package_id:
@@ -75,14 +95,12 @@ def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request):
     # 同一 package + depth 已生成过就直接复用
     cached = get_script_by_pkg_depth(task.package_id, payload.depth)
     if cached is not None:
-        return ok({
-            "script_id": cached.script_id,
-            "package_id": cached.package_id,
-            "depth": cached.depth,
-            "status": "completed",
-            "cached": True,
-            "scenes": [s.model_dump() for s in cached.scenes],
-        }, _rid(request))
+        return SwitchDepthResponse(
+            data=SwitchDepthData(
+                script_id=cached.script_id, package_id=cached.package_id,
+                depth=cached.depth, status="completed", cached=True,
+                scenes=[s.model_dump() for s in cached.scenes],
+            ), request_id=_rid(request))
 
     pkg = get_package(task.package_id)
     if pkg is None:
@@ -91,17 +109,18 @@ def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request):
     save_script(script)
     task_service.set_fields(task_id, depth=payload.depth, script_id=script.script_id)
 
-    return ok({
-        "script_id": script.script_id,
-        "package_id": script.package_id,
-        "depth": script.depth,
-        "status": "completed",
-        "cached": False,
-        "scenes": [s.model_dump() for s in script.scenes],
-    }, _rid(request))
+    return SwitchDepthResponse(
+        data=SwitchDepthData(
+            script_id=script.script_id, package_id=script.package_id,
+            depth=script.depth, status="completed", cached=False,
+            scenes=[s.model_dump() for s in script.scenes],
+        ), request_id=_rid(request))
 
 
-@router.delete("/generations/{task_id}")
-def cancel_generation(task_id: str, request: Request):
+@router.delete("/generations/{task_id}", response_model=CancelResponse)
+def cancel_generation(task_id: str, request: Request) -> CancelResponse:
     task = task_service.cancel(task_id)
-    return ok({"task_id": task.task_id, "status": task.status}, _rid(request))
+    return CancelResponse(
+        data=CancelData(task_id=task.task_id, status=task.status),
+        request_id=_rid(request),
+    )

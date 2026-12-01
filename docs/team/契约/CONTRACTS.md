@@ -141,6 +141,36 @@ class ClaimEvidence:
 | 同源内部"既支持又反驳"要记 warning | 不能让它们互相抵消后当成正常证据 |
 | `evidence_quote` 必须能在原文中验证 | 指不出依据的判断，多半是模型误读 |
 
+### ⚠️ pending 的占位语义（三方必须一致）
+
+**当前实现是技术债**：`pending` 记录的 `relation` 用 `"mentions"` 占位。
+
+```python
+ClaimEvidence(relation="mentions", confidence=None, review_status="pending")
+```
+
+所以 `relation == "mentions"` 有两种可能：
+
+| 条件 | 含义 |
+|---|---|
+| `review_status == "accepted"` | 真实判断：仅提及 |
+| `review_status == "pending"` | 占位：还没判断 |
+
+**三条硬规则**
+
+1. 判断是否真实 mentions，必须看 `review_status`，不能只看 `relation`
+2. `pending` 不进支持数、反驳数、Claim 状态、冲突分析
+3. `pending` 不进关系分布统计（`relation_counts`）
+
+**校验等式**（可自查）
+
+```
+sum(relation_counts) == candidate_pairs_analyzed
+analyzed + deferred == total
+```
+
+长期应把 `relation` 改为可空或新增 `"unknown"`。当前契约冻结，不改。
+
 ### 2.4 KnowledgePackage（A 交付给 B 的对象）✅ 部分待补
 
 ```python

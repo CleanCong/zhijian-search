@@ -27,20 +27,33 @@ class ZhihuError(RuntimeError):
     """知乎调用失败。上层据此走降级分支，不要让它冒成 500。"""
 
 
-def search(query: str, count: int = DEFAULT_COUNT, timeout: int = DEFAULT_TIMEOUT) -> list[dict[str, Any]]:
-    """调一次 search zhihu，返回原始 Items 列表。
+# 支持的检索渠道。CLI 的 search 命令后面跟的就是这个。
+CHANNELS = ("zhihu", "global")
+
+
+def search(query: str, count: int = DEFAULT_COUNT, channel: str = "zhihu",
+           timeout: int = DEFAULT_TIMEOUT) -> list[dict[str, Any]]:
+    """调一次 search，返回原始 Items 列表。
+
+    Args:
+        channel: "zhihu" 搜知乎社区（经验、观点、讨论）；
+                 "global" 搜全网（新闻、官网、权威来源）。
+                 需要观点比较用前者，需要事实/权威用后者，不要无条件都调。
 
     坑都在这里处理掉了：
     - 输出是 UTF-8，必须显式 decode，用系统默认编码会乱码
     - 单次最多 10 条，HasMore 恒为 false，不能翻页
     - Code != 0 视为失败，抛 ZhihuError 而不是返回空列表
     """
+    if channel not in CHANNELS:
+        raise ZhihuError(f"不支持的渠道 {channel}，可选：{CHANNELS}")
+
     if not Path(CLI_PATH).exists():
         raise ZhihuError(f"找不到知乎 CLI：{CLI_PATH}")
 
     try:
         proc = subprocess.run(
-            [CLI_PATH, "search", "zhihu", "--query", query, "--count", str(count)],
+            [CLI_PATH, "search", channel, "--query", query, "--count", str(count)],
             capture_output=True,
             timeout=timeout,
         )

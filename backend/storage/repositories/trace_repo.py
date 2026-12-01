@@ -66,7 +66,9 @@ class TraceRepository:
         for e in events:
             d = e.get("detail") or {}
             if e["stage"] == "retrieving":
-                budget.update({k: d[k] for k in ("evidence_count", "raw", "merged")
+                budget.update({k: d[k] for k in ("evidence_count", "raw", "merged",
+                                                 "calls", "queries", "channels",
+                                                 "per_channel", "truncated")
                                if k in d})
             elif e["stage"] == "extracting":
                 budget.update({k: d[k] for k in ("llm_calls", "claims", "invalid",

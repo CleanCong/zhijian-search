@@ -57,16 +57,27 @@ def _sleep(task_id: str, stage: str) -> bool:
     return True
 
 
-def retrieve_evidences(query: str, count: int = 10):
-    """真实检索：知乎 search → 标准化成 Evidence。
+def retrieve_evidences(query: str, allow_llm: bool = True):
+    """真实检索：Query Planner → 多查询多渠道 → 标准化成 Evidence。
 
-    CLI 路径或网络有问题时抛异常，由上层转成 failed 状态。
+    Planner 会给每个子问题标 target_sources（该搜知乎还是全网），
+    比「所有问题都搜所有渠道」省额度也更准。
+
+    Planner 失败时退化为单查询双渠道，不让整条链路挂掉。
     """
-    from zhihu import search as zhihu_search
-    from retrieval import normalize_batch
+    from retrieval.query_planner import plan as build_plan
+    from services.retrieval_service import retrieve_by_plan, retrieve_multi
 
-    items = zhihu_search(query, count=count)
-    evidences, report = normalize_batch(items)
+    plan_obj, err = build_plan(query, allow_llm=allow_llm)
+    if plan_obj is None or not getattr(plan_obj, "sub_queries", None):
+        evidences, report = retrieve_multi(query, channels=("zhihu", "global"))
+        if err:
+            report.errors.append(f"planner 降级：{err[:60]}")
+        return evidences, report
+
+    evidences, report = retrieve_by_plan(plan_obj)
+    if err:
+        report.errors.append(f"planner: {err[:60]}")
     return evidences, report
 
 
@@ -113,13 +124,20 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                     evidences, ret_report = retrieve_evidences(query)
                     stage_detail = {
                         "evidence_count": len(evidences),
-                        "raw": ret_report.total_raw,
+                        "raw": ret_report.raw_total,
                         "merged": ret_report.merged,
+                        "calls": ret_report.calls,
+                        "queries": len(ret_report.queries),
+                        "channels": ret_report.channels,
+                        "per_channel": ret_report.per_channel,
+                        "truncated": ret_report.budget_truncated,
                     }
                     task_service.set_fields(
                         task_id,
-                        warnings=[f"检索到 {len(evidences)} 条独立来源"
-                                  f"（原始 {ret_report.total_raw} 条，合并 {ret_report.merged}）"],
+                        warnings=[f"检索 {len(ret_report.queries)} 个查询"
+                                  f"×{len(ret_report.channels)} 渠道 → "
+                                  f"{len(evidences)} 条独立来源"
+                                  f"（原始 {ret_report.raw_total} 条，合并 {ret_report.merged}）"],
                     )
 
             if stage == "extracting":

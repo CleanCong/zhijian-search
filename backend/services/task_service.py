@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from api.errors import ApiException, TASK_CANCELLED, TASK_NOT_FOUND
+from storage.repositories import task_repo
 
 # 阶段定义：(阶段名, 进度值, 默认说明)
 # 进度是「阶段映射值」，不是精确百分比，前端不要用它推算剩余时间
@@ -82,21 +83,43 @@ class Task:
 
 
 class TaskService:
+    """任务状态管理。
+
+    内存缓存 + 写穿：每次修改都落库，读取优先走内存。
+    重启后内存为空，`get()` 会从库懒加载 —— 任务不丢。
+    """
+
     def __init__(self) -> None:
         self._tasks: dict[str, Task] = {}
         self._lock = threading.Lock()
+
+    def _persist(self, task: Task) -> None:
+        """写穿到数据库。失败不阻塞状态更新（内存仍是准的）。"""
+        try:
+            task_repo.save(task)
+        except Exception:                                  # noqa: BLE001
+            pass
 
     def create(self, query: str, depth: str) -> Task:
         task = Task(task_id=new_id("task"), query=query.strip(), depth=depth)
         with self._lock:
             self._tasks[task.task_id] = task
+        self._persist(task)
         return task
 
     def get(self, task_id: str) -> Task:
         with self._lock:
             task = self._tasks.get(task_id)
-        if task is None:
+        if task is not None:
+            return task
+
+        # 内存没有 → 从库懒加载（服务重启后走这条路）
+        row = task_repo.get(task_id)
+        if row is None:
             raise ApiException(TASK_NOT_FOUND, f"任务不存在：{task_id}")
+        task = Task(**{k: v for k, v in row.items() if k in Task.__dataclass_fields__})
+        with self._lock:
+            self._tasks[task_id] = task
         return task
 
     def enter_stage(self, task_id: str, stage: str, message: str | None = None) -> bool:
@@ -120,6 +143,7 @@ class TaskService:
             task.progress = progress if progress is not None else task.progress
             task.message = message or default_msg
             task.updated_at = _now()
+            self._persist(task)
             return True
 
     def finish_stage(self, task_id: str, duration_ms: int) -> None:
@@ -131,6 +155,7 @@ class TaskService:
             if running:
                 running[-1]["status"] = "completed"
                 running[-1]["duration_ms"] = duration_ms
+                self._persist(task)
 
     def complete(self, task_id: str, result: dict, warnings: list[str] | None = None) -> None:
         with self._lock:
@@ -149,6 +174,7 @@ class TaskService:
             task.package_id = result.get("package_id")
             task.script_id = result.get("script_id")
             task.updated_at = _now()
+            self._persist(task)
 
     def fail(self, task_id: str, code: str, message: str) -> None:
         with self._lock:
@@ -163,6 +189,7 @@ class TaskService:
             task.message = message
             task.error = {"code": code, "message": message, "retryable": False}
             task.updated_at = _now()
+            self._persist(task)
 
     def cancel(self, task_id: str) -> Task:
         with self._lock:
@@ -176,6 +203,7 @@ class TaskService:
             task.current_stage = "cancelled"
             task.message = "已取消"
             task.updated_at = _now()
+            self._persist(task)
         return task
 
     def set_fields(self, task_id: str, **fields) -> None:
@@ -188,6 +216,7 @@ class TaskService:
                 if hasattr(task, k):
                     setattr(task, k, v)
             task.updated_at = _now()
+            self._persist(task)
 
     def is_cancelled(self, task_id: str) -> bool:
         with self._lock:

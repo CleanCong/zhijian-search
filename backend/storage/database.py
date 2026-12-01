@@ -1,0 +1,138 @@
+"""SQLite 连接与建表。
+
+## 两个设计决定
+
+**① 存 JSON 而不是拆字段**
+
+KnowledgePackage 有 30+ 字段且还会变。拆成表要维护「模型字段 ↔ 列」的映射，
+每加一个字段就要写迁移，很容易漏。
+
+存成 JSON blob：契约由 Pydantic 保证，SQLite 只负责持久化。
+代价是按字段查询不便，但 MVP 不需要。
+
+**② 每次操作开新连接**
+
+生成任务跑在后台线程里，sqlite3 的连接默认不能跨线程。
+用 `check_same_thread=False` + 全局锁能解决，但竞争时容易死锁。
+
+每次开新连接最简单，SQLite 打开的开销是微秒级，不值得优化。
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+_DEFAULT_DB = Path(__file__).parent.parent / "_data" / "app.db"
+
+
+def db_path() -> Path:
+    """数据库路径。测试通过 VIBE_DB_PATH 环境变量隔离。
+
+    每次调用时读取，这样同一进程内改环境变量也能生效。
+    """
+    override = os.environ.get("VIBE_DB_PATH")
+    return Path(override) if override else _DEFAULT_DB
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tasks (
+    task_id       TEXT PRIMARY KEY,
+    query         TEXT NOT NULL,
+    depth         TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    progress      INTEGER NOT NULL DEFAULT 0,
+    current_stage TEXT NOT NULL DEFAULT 'queued',
+    message       TEXT NOT NULL DEFAULT '',
+    stages        TEXT NOT NULL DEFAULT '[]',
+    package_id    TEXT,
+    script_id     TEXT,
+    warnings      TEXT NOT NULL DEFAULT '[]',
+    error         TEXT,
+    cancelled     INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS knowledge_packages (
+    package_id     TEXT PRIMARY KEY,
+    schema_version TEXT NOT NULL,
+    query          TEXT NOT NULL,
+    payload        TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pkg_query ON knowledge_packages(query);
+
+CREATE TABLE IF NOT EXISTS scripts (
+    script_id  TEXT PRIMARY KEY,
+    package_id TEXT NOT NULL,
+    depth      TEXT NOT NULL,
+    payload    TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(package_id, depth)
+);
+
+CREATE INDEX IF NOT EXISTS idx_script_pkg ON scripts(package_id);
+
+CREATE TABLE IF NOT EXISTS trace_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id     TEXT NOT NULL,
+    stage       TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    duration_ms INTEGER,
+    detail      TEXT,
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_trace_task ON trace_events(task_id, id);
+"""
+
+
+def init_db(path: Path | None = None) -> Path:
+    """建库建表。可重复调用。"""
+    db = path or db_path()
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")      # 读写并发更好
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript(SCHEMA)
+        conn.commit()
+    return db
+
+
+@contextmanager
+def get_conn(path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    """取连接，自动提交/回滚。
+
+    用法：
+        with get_conn() as conn:
+            conn.execute(...)
+    """
+    db = path or db_path()
+    conn = sqlite3.connect(db, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def reset_db(path: Path | None = None) -> None:
+    """清空所有表（测试用）。"""
+    db = path or db_path()
+    if not db.exists():
+        return
+    with sqlite3.connect(db) as conn:
+        for table in ("tasks", "knowledge_packages", "scripts", "trace_events"):
+            conn.execute(f"DELETE FROM {table}")
+        conn.commit()

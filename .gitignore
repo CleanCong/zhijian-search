@@ -16,3 +16,9 @@ Thumbs.db
 
 # IDE 项目数据（不提交，但不要删除该目录）
 .workbuddy/
+
+# SQLite 数据库（运行时生成）
+backend/_data/
+*.db
+*.db-wal
+*.db-shm

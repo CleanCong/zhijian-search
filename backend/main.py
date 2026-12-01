@@ -23,6 +23,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from storage.database import init_db
+
 from api.errors import (
     ApiException,
     api_exception_handler,
@@ -31,6 +33,9 @@ from api.errors import (
     validation_exception_handler,
 )
 from api.routes import discovery, generation, health, knowledge
+
+# 建库建表（幂等）。WAL 模式，重启数据不丢。
+init_db()
 
 app = FastAPI(
     title="Vibe 科普大赏 API",

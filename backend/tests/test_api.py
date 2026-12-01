@@ -6,13 +6,16 @@ Mock 延迟通过 MOCK_DELAY_SCALE=0 关闭，否则每个用例要等 4 秒。
 
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import pytest
 
-# 必须在 import main 之前设置，模块导入时读这个变量
+# 必须在 import main 之前设置
 os.environ["MOCK_DELAY_SCALE"] = "0"
+# 用临时库，避免污染开发库 backend/_data/app.db
+os.environ["VIBE_DB_PATH"] = str(Path(tempfile.mkdtemp()) / "api_test.db")
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 

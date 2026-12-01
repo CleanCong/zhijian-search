@@ -55,8 +55,27 @@ def _sleep(task_id: str, stage: str) -> bool:
     return True
 
 
-def run_generation(task_id: str, query: str, depth: str) -> None:
-    """完整生成流程。任何异常都转成 failed 状态，不向外抛。"""
+def retrieve_evidences(query: str, count: int = 10):
+    """真实检索：知乎 search → 标准化成 Evidence。
+
+    CLI 路径或网络有问题时抛异常，由上层转成 failed 状态。
+    """
+    from zhihu import search as zhihu_search
+    from retrieval import normalize_batch
+
+    items = zhihu_search(query, count=count)
+    evidences, report = normalize_batch(items)
+    return evidences, report
+
+
+def run_generation(task_id: str, query: str, depth: str, mode: str | None = None) -> None:
+    """完整生成流程。任何异常都转成 failed 状态，不向外抛。
+
+    Args:
+        mode: "mock" 用内置假数据；"real" 走真实检索 + 知识构建。
+              默认读环境变量 PIPELINE_MODE，未设置则为 mock。
+    """
+    mode = mode or os.environ.get("PIPELINE_MODE", "mock")
     try:
         for stage in ["retrieving", "extracting", "building_knowledge",
                       "generating_script", "generating_audio"]:
@@ -68,8 +87,26 @@ def run_generation(task_id: str, query: str, depth: str) -> None:
                 return
 
             # 产出数据：Mock 阶段在对应阶段生成
+            if stage == "retrieving" and mode == "real":
+                evidences, ret_report = retrieve_evidences(query)
+                task_service.set_fields(
+                    task_id,
+                    warnings=[f"检索到 {len(evidences)} 条独立来源"
+                              f"（原始 {ret_report.total_raw} 条，合并 {ret_report.merged}）"],
+                )
+
+            if stage == "extracting":
+                if mode == "real":
+                    from knowledge import build_knowledge_package
+                    pkg, build_report = build_knowledge_package(evidences, query, depth)
+                    task_service.set_fields(
+                        task_id,
+                        warnings=pkg.warnings[:5],
+                    )
+                else:
+                    pkg = build_mock_package(query)
+
             if stage == "building_knowledge":
-                pkg = build_mock_package(query)
                 save_package(pkg)
                 task_service.set_fields(task_id, package_id=pkg.package_id)
             if stage == "generating_script":

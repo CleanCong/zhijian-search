@@ -193,7 +193,7 @@ def build_mock_script(package: KnowledgePackage, depth: str = "beginner") -> Scr
             audio_duration_ms=[5200, 4800, 6100][i],
         ))
     return Script(
-        script_id=f"sc_mock_{depth}",
+        script_id=f"sc_{package.package_id}_{depth}",
         package_id=package.package_id,
         depth=depth,          # type: ignore[arg-type]
         title=package.query,

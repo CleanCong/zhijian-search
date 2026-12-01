@@ -57,6 +57,8 @@ class BuildReport:
     relations: int = 0
     relations_accepted: int = 0
     relations_pending: int = 0
+    relations_analyzed: int = 0      # 实际分析的候选对数
+    relations_deferred: int = 0      # 因预算跳过的对数
     budget_truncated: bool = False
     llm_calls: int = 0
     elapsed_ms: int = 0
@@ -72,6 +74,8 @@ class BuildReport:
             "relations": self.relations,
             "relations_accepted": self.relations_accepted,
             "relations_pending": self.relations_pending,
+            "relations_analyzed": self.relations_analyzed,
+            "relations_deferred": self.relations_deferred,
             "budget_truncated": self.budget_truncated,
             "llm_calls": self.llm_calls,
             "elapsed_ms": self.elapsed_ms,
@@ -200,6 +204,8 @@ def build_knowledge_package(
     report.relations = len(relations)
     report.relations_accepted = match_rep.accepted
     report.relations_pending = match_rep.pending
+    report.relations_analyzed = match_rep.candidate_pairs_analyzed
+    report.relations_deferred = match_rep.candidate_pairs_deferred
     report.llm_calls += (match_rep.candidate_pairs_analyzed + 11) // 12
     if match_rep.budget_truncated:
         report.budget_truncated = True

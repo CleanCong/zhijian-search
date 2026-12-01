@@ -13,6 +13,8 @@ import threading
 import time
 
 from api.errors import GENERATION_FAILED
+from services.cache_service import lookup_package, store_package
+from storage.repositories import trace_repo
 from services.mock_data import build_mock_package, build_mock_script
 from services.store import get_package, save_package, save_script
 from services.task_service import task_service
@@ -76,38 +78,88 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
               默认读环境变量 PIPELINE_MODE，未设置则为 mock。
     """
     mode = mode or os.environ.get("PIPELINE_MODE", "mock")
+    cached_pkg = None       # 缓存命中的包
+    cache_hit = False
+    pkg = None
+    build_report = None     # 构建报告，building 阶段要用它的预算字段
+    stage_detail: dict = {} # 当前阶段要写进 Trace 的信息
     try:
         for stage in ["retrieving", "extracting", "building_knowledge",
                       "generating_script", "generating_audio"]:
             if not task_service.enter_stage(task_id, stage):
                 return                      # 已取消
             t0 = time.perf_counter()
+            stage_detail = {}
 
             if not _sleep(task_id, stage):
                 return
 
             # 产出数据：Mock 阶段在对应阶段生成
             if stage == "retrieving" and mode == "real":
-                evidences, ret_report = retrieve_evidences(query)
-                task_service.set_fields(
-                    task_id,
-                    warnings=[f"检索到 {len(evidences)} 条独立来源"
-                              f"（原始 {ret_report.total_raw} 条，合并 {ret_report.merged}）"],
-                )
-
-            if stage == "extracting":
-                if mode == "real":
-                    from knowledge import build_knowledge_package
-                    pkg, build_report = build_knowledge_package(evidences, query, depth)
+                # 先查缓存：同一个问题 + 同样的检索参数和版本，不必重跑
+                hit = lookup_package(query)
+                if hit.hit and hit.package_id:
+                    cached_pkg = get_package(hit.package_id)
+                    if cached_pkg is not None:
+                        cache_hit = True
+                        task_service.set_fields(
+                            task_id,
+                            message="命中缓存，跳过检索与知识构建",
+                            warnings=[f"复用已有知识包 {hit.package_id}"],
+                        )
+                if cache_hit:
+                    stage_detail = {"cache_hit": True, "skipped": "复用已有知识包"}
+                else:
+                    evidences, ret_report = retrieve_evidences(query)
+                    stage_detail = {
+                        "evidence_count": len(evidences),
+                        "raw": ret_report.total_raw,
+                        "merged": ret_report.merged,
+                    }
                     task_service.set_fields(
                         task_id,
-                        warnings=pkg.warnings[:5],
+                        warnings=[f"检索到 {len(evidences)} 条独立来源"
+                                  f"（原始 {ret_report.total_raw} 条，合并 {ret_report.merged}）"],
                     )
+
+            if stage == "extracting":
+                if cache_hit:
+                    pkg = cached_pkg
+                elif mode == "real":
+                    from knowledge import build_knowledge_package
+                    pkg, build_report = build_knowledge_package(evidences, query, depth)
+                    task_service.set_fields(task_id, warnings=pkg.warnings[:5])
+                    stage_detail = {
+                        "llm_calls": build_report.llm_calls,
+                        "claims": build_report.claims_merged,
+                        "invalid": len(build_report.errors),
+                        "budget_exhausted": build_report.budget_truncated,
+                    }
                 else:
                     pkg = build_mock_package(query)
 
             if stage == "building_knowledge":
-                save_package(pkg)
+                if pkg is not None:
+                    from collections import Counter
+                    statuses = Counter(c.evidence_status for c in pkg.claims)
+                    stage_detail = {
+                        "claims": len(pkg.claims),
+                        "evidence": len(pkg.evidence),
+                        "relations": len(pkg.claim_evidences),
+                        "controversies": len(pkg.controversies),
+                        **{k: v for k, v in statuses.items()},
+                    }
+                    # 预算字段来自构建报告，这是「为什么这条没证据」的答案
+                    if build_report is not None:
+                        stage_detail.update({
+                            "analyzed": build_report.relations_analyzed,
+                            "deferred": build_report.relations_deferred,
+                            "truncated": build_report.budget_truncated,
+                        })
+                if not cache_hit:
+                    save_package(pkg)
+                    if mode == "real":
+                        store_package(query, pkg.package_id)
                 task_service.set_fields(task_id, package_id=pkg.package_id)
             if stage == "generating_script":
                 pkg_id = task_service.get(task_id).package_id
@@ -118,7 +170,9 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 save_script(script)
                 task_service.set_fields(task_id, script_id=script.script_id)
 
-            task_service.finish_stage(task_id, int((time.perf_counter() - t0) * 1000))
+            elapsed = int((time.perf_counter() - t0) * 1000)
+            task_service.finish_stage(task_id, elapsed)
+            trace_repo.add(task_id, stage, "completed", elapsed, stage_detail or None)
 
         task = task_service.get(task_id)
         pkg_id, script_id = task.package_id, task.script_id

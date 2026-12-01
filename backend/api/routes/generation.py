@@ -27,6 +27,7 @@ from services.generation_service import start_generation
 from services.mock_data import build_mock_script
 from services.store import get_package, get_script, get_script_by_pkg_depth, save_script
 from services.task_service import task_service
+from storage.repositories import trace_repo
 
 router = APIRouter(tags=["generation"])
 
@@ -115,6 +116,17 @@ def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request) ->
             depth=script.depth, status="completed", cached=False,
             scenes=[s.model_dump() for s in script.scenes],
         ), request_id=_rid(request))
+
+
+@router.get("/generations/{task_id}/trace")
+def get_trace(task_id: str, request: Request):
+    """执行轨迹。
+
+    用户问「为什么这条没证据」时看这个：
+    能回答候选多少对、分析了几对、跳过几对、LLM 调了几次。
+    """
+    task_service.get(task_id)          # 不存在会抛 TASK_NOT_FOUND
+    return ok(trace_repo.summary(task_id), _rid(request))
 
 
 @router.delete("/generations/{task_id}", response_model=CancelResponse)

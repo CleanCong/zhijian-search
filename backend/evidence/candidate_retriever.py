@@ -42,6 +42,9 @@ STOP_GRAMS = {
     "其实", "因为", "所以", "但是", "如果", "这样", "那样", "一些", "很多",
 }
 
+# 打分权重版本。改 0.62/0.23/0.15 时递增 —— 权重变了候选排序就变了。
+RETRIEVER_VERSION = "v1"
+
 CONTENT_TYPE_WEIGHT = {
     "answer_excerpt": 1.0,     # 千字级正文，信息最全
     "web_snippet": 0.9,

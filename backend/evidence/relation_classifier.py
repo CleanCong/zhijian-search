@@ -25,6 +25,9 @@ from typing import Any
 
 from models import Claim, Evidence
 
+# Prompt 版本。改 RELATION_PROMPT 时必须递增。
+MATCH_PROMPT_VERSION = "v1"
+
 BATCH_SIZE = 12
 MAX_EVIDENCE_CHARS = 700       # 单条证据送进去的正文上限，够判断又不爆 token
 

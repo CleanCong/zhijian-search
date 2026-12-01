@@ -44,6 +44,9 @@ from models import Claim, ClaimType, Evidence
 # 每批材料数。实测 15 条会把同一件事抽到两批里各一条（跨批看不见彼此），
 # 20 条能让 16 条材料一次处理完，重复从 14 条降到 11 条。
 # 代价是单批 token 更多，材料特别长时可手动调小。
+# Prompt 版本。改 SYSTEM_PROMPT 时必须递增 —— 否则缓存会命中旧结果。
+EXTRACT_PROMPT_VERSION = "v1"
+
 BATCH_SIZE = 20
 MAX_CALLS = 2            # 预算：最多 2 次调用
 # 与 Prompt 里的约定必须一致，否则模型按 60 字写、代码按 120 放，

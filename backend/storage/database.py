@@ -91,6 +91,17 @@ CREATE TABLE IF NOT EXISTS trace_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_trace_task ON trace_events(task_id, id);
+
+CREATE TABLE IF NOT EXISTS cache_entries (
+    cache_key  TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    value      TEXT NOT NULL,
+    meta       TEXT,
+    hit_count  INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cache_kind ON cache_entries(kind);
 """
 
 
@@ -133,6 +144,6 @@ def reset_db(path: Path | None = None) -> None:
     if not db.exists():
         return
     with sqlite3.connect(db) as conn:
-        for table in ("tasks", "knowledge_packages", "scripts", "trace_events"):
+        for table in ("tasks", "knowledge_packages", "scripts", "trace_events", "cache_entries"):
             conn.execute(f"DELETE FROM {table}")
         conn.commit()

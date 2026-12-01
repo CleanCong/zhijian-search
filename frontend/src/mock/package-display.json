@@ -1,0 +1,428 @@
+{
+  "schema_version": "1.0",
+  "package_id": "kp_display_b22",
+  "query": "为什么飞机那么重，却能飞起来？（展示样例：四状态 + 双争议 + 孤儿低可信）",
+  "depth": "beginner",
+  "claims": [
+    {
+      "claim_id": "cl_001",
+      "claim_text": "机翼上下表面的压力差产生向上的升力",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "high",
+      "evidence_status": "supported",
+      "display_confidence": "high",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "机翼上下表面的压力差产生向上的升力"
+    },
+    {
+      "claim_id": "cl_002",
+      "claim_text": "升力与空气密度和速度平方成正比",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": "常规巡航",
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "medium",
+      "evidence_status": "partially_supported",
+      "display_confidence": "medium",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "升力与空气密度和速度平方成正比"
+    },
+    {
+      "claim_id": "cl_003",
+      "claim_text": "伯努利原理可以完整解释飞机为什么能飞",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "low",
+      "evidence_status": "disputed",
+      "display_confidence": "low",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": true,
+      "normalized_text": "伯努利原理可以完整解释飞机为什么能飞"
+    },
+    {
+      "claim_id": "cl_004",
+      "claim_text": "倒飞时机翼仍能产生足够升力",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "high",
+      "evidence_status": "supported",
+      "display_confidence": "high",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "倒飞时机翼仍能产生足够升力"
+    },
+    {
+      "claim_id": "cl_005",
+      "claim_text": "高原机场需要更长的跑道",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "low",
+      "evidence_status": "disputed",
+      "display_confidence": "low",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": true,
+      "normalized_text": "高原机场需要更长的跑道"
+    },
+    {
+      "claim_id": "cl_006",
+      "claim_text": "飞机升力主要来自发动机推力",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": "飞机升力",
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [
+        "ev_zh_001"
+      ],
+      "evidence_ids": [],
+      "model_confidence": "low",
+      "evidence_status": "insufficient",
+      "display_confidence": "low",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "飞机升力主要来自发动机推力"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_zh_001",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "几百吨重的飞机为什么能飞起来",
+      "url": "https://www.zhihu.com/question/482015979/answer/1",
+      "author": "清华大学出版社 IT专栏",
+      "content": "机翼上表面弯曲，气流经过时速度更快、静压更低；下表面压强相对较高。上下表面的压力差给机翼一个向上的合力，这就是升力的主要来源。",
+      "content_type": "answer_excerpt",
+      "published_at": "2026-09-22",
+      "source_question_id": null,
+      "credibility": "high",
+      "retrieval_channel": "zhihu_search",
+      "retrieval_channels": [
+        "zhihu_search"
+      ],
+      "normalized_url": "https://zhihu.com/question/482015979/answer/1",
+      "independence_key": "url:ev_zh_001",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_zh_002",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "飞机升力的另一种解释",
+      "url": "https://www.zhihu.com/question/482015979/answer/2",
+      "author": "某航空工程师",
+      "content": "机翼把大量空气向下加速，根据牛顿第三定律，空气给机翼一个向上的反作用力。这个角度和压力差解释并不矛盾，只是从动量角度描述同一现象。",
+      "content_type": "answer_excerpt",
+      "published_at": "2026-09-22",
+      "source_question_id": null,
+      "credibility": "high",
+      "retrieval_channel": "zhihu_search",
+      "retrieval_channels": [
+        "zhihu_search"
+      ],
+      "normalized_url": "https://zhihu.com/question/482015979/answer/2",
+      "independence_key": "url:ev_zh_002",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_zh_003",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "伯努利原理能完整解释飞机为什么能飞吗",
+      "url": "https://www.zhihu.com/question/482015979/answer/3",
+      "author": "流体力学博士",
+      "content": "伯努利原理是产生升力的重要机制，但单靠它无法解释倒飞、以及机翼迎角较大时的气流分离现象。说它「完整解释」是不准确的。",
+      "content_type": "answer_excerpt",
+      "published_at": "2026-09-22",
+      "source_question_id": null,
+      "credibility": "high",
+      "retrieval_channel": "zhihu_search",
+      "retrieval_channels": [
+        "zhihu_search"
+      ],
+      "normalized_url": "https://zhihu.com/question/482015979/answer/3",
+      "independence_key": "url:ev_zh_003",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_gl_001",
+      "source_type": "web",
+      "source_name": "网页",
+      "title": "飞机升力的科普说明",
+      "url": "https://www.kepuchina.cn/example",
+      "author": "科普中国",
+      "content": "升力的大小与空气密度、速度平方、机翼面积成正比，因此高原机场需要更长的跑道。",
+      "content_type": "web_snippet",
+      "published_at": "2026-09-22",
+      "source_question_id": null,
+      "credibility": "high",
+      "retrieval_channel": "global_search",
+      "retrieval_channels": [
+        "global_search"
+      ],
+      "normalized_url": "https://kepuchina.cn/example",
+      "independence_key": "url:ev_gl_001",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_gl_002",
+      "source_type": "web",
+      "source_name": "网页",
+      "title": "高原机场跑道长度设计",
+      "url": "https://www.kepuchina.cn/example2",
+      "author": "航空科普",
+      "content": "空气密度随海拔升高而降低，同样升力需要更高速度，因此高原机场跑道更长。",
+      "content_type": "web_snippet",
+      "published_at": "2026-09-22",
+      "source_question_id": null,
+      "credibility": "high",
+      "retrieval_channel": "global_search",
+      "retrieval_channels": [
+        "global_search"
+      ],
+      "normalized_url": "https://kepuchina.cn/example2",
+      "independence_key": "url:ev_gl_002",
+      "raw_metadata": null
+    }
+  ],
+  "claim_evidences": [
+    {
+      "claim_id": "cl_001",
+      "evidence_id": "ev_zh_001",
+      "relation": "supports",
+      "confidence": 0.95,
+      "rationale": "",
+      "evidence_quote": "上下表面的压力差给机翼一个向上的合力",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_001",
+      "evidence_id": "ev_zh_002",
+      "relation": "supports",
+      "confidence": 0.9,
+      "rationale": "",
+      "evidence_quote": "机翼把空气向下加速",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_002",
+      "evidence_id": "ev_gl_001",
+      "relation": "supports",
+      "confidence": 0.88,
+      "rationale": "",
+      "evidence_quote": "升力与空气密度、速度平方、机翼面积成正比",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_003",
+      "evidence_id": "ev_zh_003",
+      "relation": "refutes",
+      "confidence": 0.9,
+      "rationale": "",
+      "evidence_quote": "单靠伯努利无法解释倒飞",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_004",
+      "evidence_id": "ev_zh_002",
+      "relation": "supports",
+      "confidence": 0.85,
+      "rationale": "",
+      "evidence_quote": "倒飞时机翼仍有迎角，动量解释成立",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_005",
+      "evidence_id": "ev_gl_001",
+      "relation": "supports",
+      "confidence": 0.86,
+      "rationale": "",
+      "evidence_quote": "高原空气密度低，需要更长跑道",
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "cl_005",
+      "evidence_id": "ev_gl_002",
+      "relation": "refutes",
+      "confidence": 0.8,
+      "rationale": "",
+      "evidence_quote": "现代发动机推力可补偿，跑道增长有限",
+      "review_status": "accepted"
+    }
+  ],
+  "consensus": [
+    "cl_001",
+    "cl_004"
+  ],
+  "controversies": [
+    {
+      "controversy_id": "ct_001",
+      "title": "伯努利原理能否完整解释升力",
+      "description": "压力差说是主流解释，但有反例。",
+      "claim_ids": [
+        "cl_001",
+        "cl_003"
+      ],
+      "evidence_ids": [
+        "ev_zh_001",
+        "ev_zh_003"
+      ],
+      "viewpoints": [
+        {
+          "position": "压力差足以解释升力",
+          "claim_ids": [
+            "cl_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_001"
+          ]
+        },
+        {
+          "position": "伯努利只是部分原因，不能完整解释",
+          "claim_ids": [
+            "cl_003"
+          ],
+          "evidence_ids": [
+            "ev_zh_003"
+          ]
+        }
+      ]
+    },
+    {
+      "controversy_id": "ct_002",
+      "title": "高原跑道长度的成因",
+      "description": "空气密度是主因还是发动机补偿更关键。",
+      "claim_ids": [
+        "cl_002",
+        "cl_005"
+      ],
+      "evidence_ids": [
+        "ev_gl_001",
+        "ev_gl_002"
+      ],
+      "viewpoints": [
+        {
+          "position": "空气密度降低是主因，跑道必须更长",
+          "claim_ids": [
+            "cl_002"
+          ],
+          "evidence_ids": [
+            "ev_gl_001"
+          ]
+        },
+        {
+          "position": "发动机推力可补偿，跑道增长有限",
+          "claim_ids": [
+            "cl_005"
+          ],
+          "evidence_ids": [
+            "ev_gl_002"
+          ]
+        }
+      ]
+    }
+  ],
+  "unresolved_questions": [
+    "倒飞时升力如何产生，现有解释仍不完整"
+  ],
+  "analogy": {
+    "title": "手伸出车窗感受气流",
+    "source_domain": "把手掌斜伸出飞驰的车窗",
+    "target_domain": "机翼产生升力",
+    "explanation": "手掌会感到一股向上的托举力，和机翼被空气托起是同一类现象。",
+    "mappings": [
+      {
+        "from": "倾斜的手掌",
+        "to": "带迎角的机翼"
+      },
+      {
+        "from": "迎面气流",
+        "to": "相对来流"
+      }
+    ],
+    "limitations": [
+      "手掌周围的流场是二维近似，代表不了机翼的三维涡系",
+      "手掌没有后缘襟翼，无法说明增升装置的作用"
+    ],
+    "related_claim_ids": [
+      "cl_001"
+    ]
+  },
+  "glossary": [
+    {
+      "term": "升力",
+      "definition": "流体对物体产生的垂直于来流方向的合力",
+      "related_claim_ids": [
+        "cl_001"
+      ]
+    },
+    {
+      "term": "迎角",
+      "definition": "机翼弦线与来流方向的夹角",
+      "related_claim_ids": [
+        "cl_001"
+      ]
+    },
+    {
+      "term": "伯努利原理",
+      "definition": "流速越快静压越低，用于解释压力差来源",
+      "related_claim_ids": [
+        "cl_003"
+      ]
+    }
+  ],
+  "related_questions": [
+    {
+      "question_id": "rq_001",
+      "question": "倒飞的飞机升力从哪来？",
+      "reason": "当前解释无法覆盖的情形",
+      "source": "llm",
+      "url": null
+    },
+    {
+      "question_id": "rq_002",
+      "question": "高原机场为什么需要更长的跑道？",
+      "reason": "升力与空气密度、速度的关系",
+      "source": "zhihu_discovery",
+      "url": "https://www.zhihu.com/question/example"
+    }
+  ],
+  "scripts": {},
+  "trace": [],
+  "created_at": "2026-11-29T20:00:00+08:00",
+  "finalized": true,
+  "warnings": [],
+  "internal_conflicts": 0
+}

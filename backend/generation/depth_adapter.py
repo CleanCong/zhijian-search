@@ -20,6 +20,18 @@ from .scene_generator import claim_by_id
 
 DEPTHS = ("beginner", "advanced", "professional")
 
+# 证据状态的中文短语：三档共用，避免各档各自翻译造成语义漂移。
+STATUS_LABEL = {
+    "supported": "多来源印证",
+    "partially_supported": "单一来源",
+    "disputed": "存在不同说法",
+    "insufficient": "证据不足",
+}
+
+# 只有 supported 可以用「从机制上看」这类确定语气。
+# 其余状态一律走转述 + 标注分支，绝不讲成事实。
+CERTAIN_STATUSES = {"supported"}
+
 
 def _claim_text(package: KnowledgePackage, claim_id: str) -> str:
     claim = claim_by_id(package, claim_id)
@@ -47,29 +59,46 @@ def _opening(package: KnowledgePackage, depth: str) -> tuple[str, str]:
 
 
 def _claim_narration(package: KnowledgePackage, claim_id: str, depth: str) -> tuple[str, str]:
-    """一条主张的旁白/字幕。深度越高，越强调证据状态与限定条件。"""
+    """一条主张的旁白/字幕。深度越高，越强调证据状态与限定条件。
+
+    红线（三档一律适用，不能因「讲得顺」而破）：
+    - disputed 只能讲成「有分歧的说法」，不能改成确定结论；
+    - partially_supported / insufficient 不能说成事实，必须带限定；
+    - 只有 supported 才用确定语气。
+
+    深度只改变限定词的详略，不改变语义强度：
+    beginner 用大白话点出，advanced 给出状态标签，professional 再加限定条件。
+    """
     claim = claim_by_id(package, claim_id)
     if claim is None:
         return "", ""
 
     text = claim.claim_text
+    status = STATUS_LABEL.get(claim.evidence_status, claim.evidence_status)
+    certain = claim.evidence_status in CERTAIN_STATUSES
+
     if depth == "beginner":
-        narration = f"先看这一点：{text}。"
-        subtitle = text
+        if certain:
+            narration = f"先看这一点：{text}。"
+            subtitle = text
+        else:
+            narration = f"这里有一种说法：{text}。不过它还有争议，先不当成定论。"
+            subtitle = f"{text} · {status}"
     elif depth == "advanced":
         scope = f"（{claim.scope}）" if claim.scope else ""
-        narration = f"从机制上看：{text}{scope}。"
-        subtitle = f"{text}{scope}"
+        if certain:
+            narration = f"从机制上看：{text}{scope}。"
+            subtitle = f"{text}{scope}"
+        else:
+            narration = f"有一种说法认为：{text}{scope}。但证据状态是「{status}」，不能当成确定事实。"
+            subtitle = f"{text}{scope} · {status}"
     else:
         quals = "、".join(claim.qualifiers) if claim.qualifiers else ""
-        status = {
-            "supported": "多来源印证",
-            "partially_supported": "单一来源",
-            "disputed": "存在不同说法",
-            "insufficient": "证据不足",
-        }.get(claim.evidence_status, claim.evidence_status)
         tail = f" 限定条件：{quals}。" if quals else ""
-        narration = f"{text}。证据状态：{status}。{tail}"
+        if certain:
+            narration = f"{text}。证据状态：{status}。{tail}"
+        else:
+            narration = f"有研究提出：{text}。证据状态：{status}，不能当成确定事实。{tail}"
         subtitle = f"{text} · {status}"
     return narration, subtitle
 

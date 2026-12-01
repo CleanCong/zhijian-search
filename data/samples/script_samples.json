@@ -1,0 +1,679 @@
+{
+  "source_package": "data/samples/real_package.json",
+  "package_id": "kp_6114888348",
+  "note": "三档共用同一知识包；时间轴由 Script.recalc_timeline() 计算；无音频时按字数粗估",
+  "scripts": {
+    "beginner": {
+      "schema_version": "1.0",
+      "script_id": "sc_71cff3f7",
+      "package_id": "kp_6114888348",
+      "depth": "beginner",
+      "title": "为什么飞机那么重，却能飞起来？",
+      "scenes": [
+        {
+          "scene_id": "scene_001",
+          "order": 0,
+          "start_ms": 0,
+          "end_ms": 8444,
+          "narration": "问题：为什么飞机那么重，却能飞起来？。以下结论按证据强度分级呈现，争议保留。",
+          "subtitle": "为什么飞机那么重，却能飞起来？ · 证据分级讲解",
+          "visual": {
+            "type": "illustration",
+            "description": "问题引入",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_002",
+          "order": 1,
+          "start_ms": 8444,
+          "end_ms": 15110,
+          "narration": "先看这一点：机翼将空气向下偏转，空气给机翼向上的反作用力。。",
+          "subtitle": "机翼将空气向下偏转，空气给机翼向上的反作用力。",
+          "visual": {
+            "type": "diagram",
+            "description": "飞机升力原理：机翼将空气向下偏转，空气给机翼向上的反作用力。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_003"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0005"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_003",
+          "order": 2,
+          "start_ms": 15110,
+          "end_ms": 23554,
+          "narration": "先看这一点：“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。。",
+          "subtitle": "“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_004"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0001",
+            "ev_zh_0000"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_004",
+          "order": 3,
+          "start_ms": 23554,
+          "end_ms": 35776,
+          "narration": "这里有个分歧：一种说法是「支持这一说法」，另一种说法是「反对或质疑这一说法」。两种说法都保留，你可以自己判断。",
+          "subtitle": "存在不同说法：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_005",
+          "order": 4,
+          "start_ms": 35776,
+          "end_ms": 47998,
+          "narration": "这里有个分歧：一种说法是「支持这一说法」，另一种说法是「反对或质疑这一说法」。两种说法都保留，你可以自己判断。",
+          "subtitle": "存在不同说法：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_002"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0000",
+            "ev_zh_0001",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_006",
+          "order": 5,
+          "start_ms": 47998,
+          "end_ms": 60664,
+          "narration": "还没定论的地方：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证。这里如实告诉你，不替你下结论。",
+          "subtitle": "未解：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证",
+          "visual": {
+            "type": "text",
+            "description": "未解问题",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        }
+      ],
+      "total_duration_ms": 60664,
+      "meta": {
+        "generator": "template",
+        "depth": "beginner",
+        "source": "same_package"
+      }
+    },
+    "advanced": {
+      "schema_version": "1.0",
+      "script_id": "sc_07883b00",
+      "package_id": "kp_6114888348",
+      "depth": "advanced",
+      "title": "为什么飞机那么重，却能飞起来？",
+      "scenes": [
+        {
+          "scene_id": "scene_001",
+          "order": 0,
+          "start_ms": 0,
+          "end_ms": 8222,
+          "narration": "我们来看：为什么飞机那么重，却能飞起来？。下面按目前的证据，一层层说清楚。",
+          "subtitle": "为什么飞机那么重，却能飞起来？",
+          "visual": {
+            "type": "text",
+            "description": "主题与证据说明",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_002",
+          "order": 1,
+          "start_ms": 8222,
+          "end_ms": 23555,
+          "narration": "有一种说法认为：机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。。但证据状态是「存在不同说法」，不能当成确定事实。",
+          "subtitle": "机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。 · 存在不同说法",
+          "visual": {
+            "type": "diagram",
+            "description": "飞机升力原理：机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_002"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0000",
+            "ev_zh_0001",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_003",
+          "order": 2,
+          "start_ms": 23555,
+          "end_ms": 30221,
+          "narration": "从机制上看：机翼将空气向下偏转，空气给机翼向上的反作用力。。",
+          "subtitle": "机翼将空气向下偏转，空气给机翼向上的反作用力。",
+          "visual": {
+            "type": "diagram",
+            "description": "飞机升力原理：机翼将空气向下偏转，空气给机翼向上的反作用力。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_003"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0005"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_004",
+          "order": 3,
+          "start_ms": 30221,
+          "end_ms": 43109,
+          "narration": "有一种说法认为：飞机能否起飞取决于升力是否超过重力，而非飞机重量。。但证据状态是「存在不同说法」，不能当成确定事实。",
+          "subtitle": "飞机能否起飞取决于升力是否超过重力，而非飞机重量。 · 存在不同说法",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：飞机能否起飞取决于升力是否超过重力，而非飞机重量。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_005",
+          "order": 4,
+          "start_ms": 43109,
+          "end_ms": 61109,
+          "narration": "关于「关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧」存在争议：支持这一说法；另一方面，反对或质疑这一说法。争议双方都有来源支撑，判断权交给你。",
+          "subtitle": "存在不同说法：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_006",
+          "order": 5,
+          "start_ms": 61109,
+          "end_ms": 79109,
+          "narration": "关于「关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧」存在争议：支持这一说法；另一方面，反对或质疑这一说法。争议双方都有来源支撑，判断权交给你。",
+          "subtitle": "存在不同说法：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_002"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0000",
+            "ev_zh_0001",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_007",
+          "order": 6,
+          "start_ms": 79109,
+          "end_ms": 91775,
+          "narration": "还没定论的地方：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证。这里如实告诉你，不替你下结论。",
+          "subtitle": "未解：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证",
+          "visual": {
+            "type": "text",
+            "description": "未解问题",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        }
+      ],
+      "total_duration_ms": 91775,
+      "meta": {
+        "generator": "template",
+        "depth": "advanced",
+        "source": "same_package"
+      }
+    },
+    "professional": {
+      "schema_version": "1.0",
+      "script_id": "sc_cee52a5b",
+      "package_id": "kp_6114888348",
+      "depth": "professional",
+      "title": "为什么飞机那么重，却能飞起来？",
+      "scenes": [
+        {
+          "scene_id": "scene_001",
+          "order": 0,
+          "start_ms": 0,
+          "end_ms": 8444,
+          "narration": "问题：为什么飞机那么重，却能飞起来？。以下结论按证据强度分级呈现，争议保留。",
+          "subtitle": "为什么飞机那么重，却能飞起来？ · 证据分级讲解",
+          "visual": {
+            "type": "text",
+            "description": "主题与证据说明",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_002",
+          "order": 1,
+          "start_ms": 8444,
+          "end_ms": 20221,
+          "narration": "有研究提出：飞机能否起飞取决于升力是否超过重力，而非飞机重量。。证据状态：存在不同说法，不能当成确定事实。",
+          "subtitle": "飞机能否起飞取决于升力是否超过重力，而非飞机重量。 · 存在不同说法",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：飞机能否起飞取决于升力是否超过重力，而非飞机重量。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_003",
+          "order": 2,
+          "start_ms": 20221,
+          "end_ms": 34443,
+          "narration": "有研究提出：机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。。证据状态：存在不同说法，不能当成确定事实。",
+          "subtitle": "机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。 · 存在不同说法",
+          "visual": {
+            "type": "diagram",
+            "description": "飞机升力原理：机翼上表面弯曲使空气流速更快、压强更低，下表面压强更高，产生向上压力差。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_002"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0000",
+            "ev_zh_0001",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_004",
+          "order": 3,
+          "start_ms": 34443,
+          "end_ms": 42220,
+          "narration": "机翼将空气向下偏转，空气给机翼向上的反作用力。。证据状态：多来源印证。",
+          "subtitle": "机翼将空气向下偏转，空气给机翼向上的反作用力。 · 多来源印证",
+          "visual": {
+            "type": "diagram",
+            "description": "飞机升力原理：机翼将空气向下偏转，空气给机翼向上的反作用力。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_003"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0005"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_005",
+          "order": 4,
+          "start_ms": 42220,
+          "end_ms": 51775,
+          "narration": "“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。。证据状态：多来源印证。",
+          "subtitle": "“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。 · 多来源印证",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：“空气上下同时到达后缘”是错误前提，实验中上表面空气更早到达。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_004"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0001",
+            "ev_zh_0000"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_006",
+          "order": 5,
+          "start_ms": 51775,
+          "end_ms": 64886,
+          "narration": "有研究提出：飞行速度加倍时，升力增加为四倍。。证据状态：单一来源，不能当成确定事实。 限定条件：基于特定流速梯度模型。",
+          "subtitle": "飞行速度加倍时，升力增加为四倍。 · 单一来源",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：飞行速度加倍时，升力增加为四倍。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_005"
+          ],
+          "evidence_ids": [
+            "ev_zh_0002"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_007",
+          "order": 6,
+          "start_ms": 64886,
+          "end_ms": 73552,
+          "narration": "机翼缝翼和襟翼展开可增大机翼面积和曲率，显著提升升力。。证据状态：多来源印证。",
+          "subtitle": "机翼缝翼和襟翼展开可增大机翼面积和曲率，显著提升升力。 · 多来源印证",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：机翼缝翼和襟翼展开可增大机翼面积和曲率，显著提升升力。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_006"
+          ],
+          "evidence_ids": [
+            "ev_zh_0006",
+            "ev_zh_0009"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_008",
+          "order": 7,
+          "start_ms": 73552,
+          "end_ms": 83329,
+          "narration": "飞机需通过提高前进速度来增加与空气的相对速度，从而获得足够升力。。证据状态：多来源印证。",
+          "subtitle": "飞机需通过提高前进速度来增加与空气的相对速度，从而获得足够升力。 · 多来源印证",
+          "visual": {
+            "type": "text",
+            "description": "飞机升力原理：飞机需通过提高前进速度来增加与空气的相对速度，从而获得足够升力。",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_007"
+          ],
+          "evidence_ids": [
+            "ev_zh_0006",
+            "ev_zh_0000",
+            "ev_zh_0009",
+            "ev_zh_0008"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_009",
+          "order": 8,
+          "start_ms": 83329,
+          "end_ms": 101551,
+          "narration": "争议点：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧。观点一：支持这一说法；观点二：反对或质疑这一说法。双方均有引用来源，此处不合并为单一结论。",
+          "subtitle": "存在不同说法：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「飞机能否起飞取决于升力是否超过重力，而非飞机重量」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_001"
+          ],
+          "evidence_ids": [
+            "ev_zh_0000",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_010",
+          "order": 9,
+          "start_ms": 101551,
+          "end_ms": 119773,
+          "narration": "争议点：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧。观点一：支持这一说法；观点二：反对或质疑这一说法。双方均有引用来源，此处不合并为单一结论。",
+          "subtitle": "存在不同说法：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+          "visual": {
+            "type": "comparison",
+            "description": "争议：关于「机翼上表面弯曲使空气流速更快、压强更低，下表面压」存在分歧",
+            "asset_url": null,
+            "data": null,
+            "left": "支持这一说法",
+            "right": "反对或质疑这一说法"
+          },
+          "highlight_terms": [],
+          "claim_ids": [
+            "cl_b1_002"
+          ],
+          "evidence_ids": [
+            "ev_zh_0005",
+            "ev_zh_0000",
+            "ev_zh_0001",
+            "ev_zh_0006",
+            "ev_zh_0009",
+            "ev_zh_0007"
+          ],
+          "audio_url": null,
+          "audio_duration_ms": null
+        },
+        {
+          "scene_id": "scene_011",
+          "order": 10,
+          "start_ms": 119773,
+          "end_ms": 132439,
+          "narration": "还没定论的地方：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证。这里如实告诉你，不替你下结论。",
+          "subtitle": "未解：「飞行速度加倍时，升力增加为四倍。」只有单一来源支持，需要更多验证",
+          "visual": {
+            "type": "text",
+            "description": "未解问题",
+            "asset_url": null,
+            "data": null,
+            "left": null,
+            "right": null
+          },
+          "highlight_terms": [],
+          "claim_ids": [],
+          "evidence_ids": [],
+          "audio_url": null,
+          "audio_duration_ms": null
+        }
+      ],
+      "total_duration_ms": 132439,
+      "meta": {
+        "generator": "template",
+        "depth": "professional",
+        "source": "same_package"
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getTraceBudget } from '../../api/generation'
 import packageData from '../../mock/package.json'
+import packageDisplayData from '../../mock/package-display.json'
 import traceData from '../../mock/trace.json'
 import { normalizePackage } from '../../types/package'
 import { normalizeBudget, type TraceBudget } from '../../types/trace'
@@ -10,7 +11,11 @@ import QuestionPanel from './QuestionPanel'
 import { budgetSummary } from './completeness'
 import { allControversies, displayClaims } from './utils'
 
-const data = normalizePackage(packageData)
+// ?demo=display 切换到覆盖四状态/双争议/孤儿低可信的展示样例，供 B2-2 验收截图。
+// 默认仍是原 Mock，不影响日常演示。
+const demoMode = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('demo') === 'display'
+const data = normalizePackage(demoMode ? packageDisplayData : packageData)
 // 演示模式用随包附带的 trace 快照；接上真实任务后由 GET /trace 覆盖。
 const demoBudget = normalizeBudget(traceData.budget)
 

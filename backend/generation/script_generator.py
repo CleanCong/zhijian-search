@@ -1,6 +1,10 @@
 """Script Generator（B6）：KnowledgePackage → Script 的唯一入口。
 
-对外函数 generate_script(package, depth) -> Script 保证：
+对外函数：
+- generate_script(package, depth) -> Script：生成单档
+- generate_all_depths(package) -> dict[str, Script]：三档一起生成（B2-6 契约入口）
+
+共同保证：
 - 所有 claim_ids / evidence_ids 都能在 package 内解析
 - highlight_terms 全部来自 package.glossary
 - 时间轴字段是整数毫秒
@@ -165,3 +169,37 @@ def validate_script(script: Script, package: KnowledgePackage) -> None:
             f"知识包有 {valid_controversies} 条双方争议，脚本只有 "
             f"{comparison_count} 帧 comparison（争议被抹掉）"
         )
+
+
+def generate_all_depths(
+    package: KnowledgePackage,
+    depths: tuple[str, ...] = DEPTHS,
+) -> dict[str, Script]:
+    """B2-6 契约入口：一份知识包 → 三档脚本。
+
+    约束：
+    - 三档共用**同一个 package 对象**，不重新检索 / 不重建知识包；
+    - 只改讲法，不改 Claim 状态、Evidence 关系、争议结论；
+    - 单档失败不影响其他档：每档独立 try，失败的那一档降级为合法最小脚本，
+      其余档照常产出（连降级都失败的档跳过，不拖垮整批）；
+    - 缓存键 = package_id + depth：由 script_id 的确定性派生 +
+      存储层 scripts 表的 UNIQUE(package_id, depth) 共同保证。
+
+    返回 dict 的键只含实际产出的深度（正常三档都在）。
+    """
+    result: dict[str, Script] = {}
+    for raw_depth in depths:
+        depth = raw_depth if raw_depth in DEPTHS else "beginner"
+        try:
+            script = generate_script(package, depth)
+            validate_script(script, package)
+        except Exception as exc:  # noqa: BLE001 - 单档隔离，不让一档拖垮其余
+            logger.warning("深度 %s 生成并校验失败，尝试降级：%s", depth, exc)
+            try:
+                script = _fallback_script(package, depth)
+                validate_script(script, package)
+            except Exception as exc2:  # noqa: BLE001
+                logger.error("深度 %s 连降级脚本都不可用，跳过该档：%s", depth, exc2)
+                continue
+        result[depth] = script
+    return result

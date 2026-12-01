@@ -60,6 +60,12 @@ class BuildReport:
     relations_analyzed: int = 0      # 实际分析的候选对数
     relations_deferred: int = 0      # 因预算跳过的对数
     budget_truncated: bool = False
+
+    # 分析完整性：B 展示「分析未完成」时要用的
+    # 不能只给一个总数字，要能按 Claim 查到
+    per_claim_analyzed: dict[str, int] = field(default_factory=dict)
+    per_claim_deferred: dict[str, int] = field(default_factory=dict)
+    claims_without_analysis: list[str] = field(default_factory=list)
     llm_calls: int = 0
     elapsed_ms: int = 0
     errors: list[str] = field(default_factory=list)
@@ -77,6 +83,9 @@ class BuildReport:
             "relations_analyzed": self.relations_analyzed,
             "relations_deferred": self.relations_deferred,
             "budget_truncated": self.budget_truncated,
+            "per_claim_analyzed": self.per_claim_analyzed,
+            "per_claim_deferred": self.per_claim_deferred,
+            "claims_without_analysis": self.claims_without_analysis,
             "llm_calls": self.llm_calls,
             "elapsed_ms": self.elapsed_ms,
             "errors": self.errors,
@@ -206,6 +215,9 @@ def build_knowledge_package(
     report.relations_pending = match_rep.pending
     report.relations_analyzed = match_rep.candidate_pairs_analyzed
     report.relations_deferred = match_rep.candidate_pairs_deferred
+    report.per_claim_analyzed = dict(match_rep.per_claim_analyzed)
+    report.per_claim_deferred = dict(match_rep.per_claim_deferred)
+    report.claims_without_analysis = list(match_rep.claims_without_analysis)
     report.llm_calls += (match_rep.candidate_pairs_analyzed + 11) // 12
     if match_rep.budget_truncated:
         report.budget_truncated = True

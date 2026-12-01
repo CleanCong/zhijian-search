@@ -76,7 +76,10 @@ class TraceRepository:
                                                  "budget_exhausted") if k in d})
             elif e["stage"] == "building_knowledge":
                 budget.update({k: d[k] for k in ("relations", "accepted", "pending",
-                                                 "analyzed", "deferred", "truncated")
+                                                 "analyzed", "deferred", "truncated",
+                                                 "per_claim_analyzed",
+                                                 "per_claim_deferred",
+                                                 "claims_without_analysis")
                                if k in d})
 
         return {

@@ -178,6 +178,10 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                             "analyzed": build_report.relations_analyzed,
                             "deferred": build_report.relations_deferred,
                             "truncated": build_report.budget_truncated,
+                            # 分析完整性：B 用来区分「查完但不足」和「没查完」
+                            "per_claim_analyzed": build_report.per_claim_analyzed,
+                            "per_claim_deferred": build_report.per_claim_deferred,
+                            "claims_without_analysis": build_report.claims_without_analysis,
                         })
                 if not cache_hit:
                     save_package(pkg)

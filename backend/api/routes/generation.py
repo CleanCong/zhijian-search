@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from api.errors import ApiException, INVALID_QUERY, TASK_NOT_READY
+from api.errors import ApiException, GENERATION_FAILED, INVALID_QUERY, TASK_NOT_READY
 from api.schemas.generation import (
     GenerationResultData,
     GenerationResultResponse,
@@ -23,8 +23,8 @@ from api.schemas.generation import (
     CancelResponse,
 )
 from api.schemas.response import CreateGenerationRequest, SwitchDepthRequest, ok
+from generation import generate_script, validate_script
 from services.generation_service import start_generation
-from services.mock_data import build_mock_script
 from services.store import get_package, get_script, get_script_by_pkg_depth, save_script
 from services.task_service import task_service
 from storage.repositories import trace_repo
@@ -106,7 +106,11 @@ def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request) ->
     pkg = get_package(task.package_id)
     if pkg is None:
         raise ApiException(TASK_NOT_READY, "知识包不存在")
-    script = build_mock_script(pkg, payload.depth)
+    script = generate_script(pkg, payload.depth)
+    try:
+        validate_script(script, pkg)
+    except ValueError as exc:
+        raise ApiException(GENERATION_FAILED, f"生成的脚本未通过校验：{exc}") from exc
     save_script(script)
     task_service.set_fields(task_id, depth=payload.depth, script_id=script.script_id)
 

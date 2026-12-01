@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "gen:types": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/types/api.ts",
-    "check:types": "tsc --noEmit"
+    "check:types": "tsc --noEmit",
+    "test:source": "esbuild tests/source-semantics.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/source-semantics.cjs && node node_modules/.cache/source-semantics.cjs",
+    "test:display": "esbuild tests/knowledge-display.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/knowledge-display.cjs && node node_modules/.cache/knowledge-display.cjs",
+    "test:completeness": "esbuild tests/completeness.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/completeness.cjs && node node_modules/.cache/completeness.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",

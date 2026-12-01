@@ -63,7 +63,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Result */
+        /**
+         * Get Result
+         * @description 返回完整结果。
+         *
+         *     package 和 script 使用真实 Pydantic 模型，
+         *     OpenAPI 会生成对 KnowledgePackage / Script 的 $ref，
+         *     前端因此能静态访问 package.claims、script.scenes 等嵌套字段。
+         */
         get: operations["get_result_api_v1_generations__task_id__result_get"];
         put?: never;
         post?: never;
@@ -87,6 +94,29 @@ export interface paths {
          * @description 切换讲解深度：只重生成脚本，不重新检索、不重建知识包。
          */
         post: operations["switch_depth_api_v1_generations__task_id__script_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generations/{task_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trace
+         * @description 执行轨迹。
+         *
+         *     用户问「为什么这条没证据」时看这个：
+         *     能回答候选多少对、分析了几对、跳过几对、LLM 调了几次。
+         */
+        get: operations["get_trace_api_v1_generations__task_id__trace_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -159,7 +189,7 @@ export interface paths {
         };
         /**
          * Hot
-         * @description 知乎热榜。阶段 4 接 hot 适配器，现在返回占位。
+         * @description 知乎热榜。M3 接 hot 适配器，现在返回占位。
          */
         get: operations["hot_api_v1_discovery_hot_get"];
         put?: never;
@@ -191,6 +221,78 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Analogy
+         * @description 核心类比。
+         *
+         *     结构化而不是一段字符串，是因为类比最容易误导人：
+         *     mappings 说清两端怎么对应，limitations 说清在哪里不成立。
+         *     例如「手伸出车窗感受气流」可以类比升力，但代表不了机翼周围的三维流场。
+         */
+        Analogy: {
+            /** Title */
+            title: string;
+            /**
+             * Source Domain
+             * @default
+             */
+            source_domain: string;
+            /**
+             * Target Domain
+             * @default
+             */
+            target_domain: string;
+            /**
+             * Explanation
+             * @default
+             */
+            explanation: string;
+            /** Mappings */
+            mappings?: {
+                [key: string]: string;
+            }[];
+            /** Limitations */
+            limitations?: string[];
+            /** Related Claim Ids */
+            related_claim_ids?: string[];
+        };
+        /** ApiError */
+        ApiError: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AskData */
+        AskData: {
+            /** Answer */
+            answer: {
+                [key: string]: unknown;
+            };
+            /** Sources */
+            sources?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Need More Retrieval
+             * @default false
+             */
+            need_more_retrieval: boolean;
+            /**
+             * Placeholder
+             * @default false
+             */
+            placeholder: boolean;
+        };
         /** AskRequest */
         AskRequest: {
             /** Question */
@@ -200,6 +302,171 @@ export interface components {
              * @default beginner
              */
             depth: string;
+        };
+        /** AskResponse */
+        AskResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["AskData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /** CancelData */
+        CancelData: {
+            /** Task Id */
+            task_id: string;
+            /** Status */
+            status: string;
+        };
+        /** CancelResponse */
+        CancelResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["CancelData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * Claim
+         * @description 一条可被证据支持或反驳的原子主张。
+         */
+        Claim: {
+            /** Claim Id */
+            claim_id: string;
+            /** Claim Text */
+            claim_text: string;
+            /**
+             * Claim Type
+             * @default fact
+             * @enum {string}
+             */
+            claim_type: "fact" | "mechanism" | "experience" | "opinion" | "recommendation";
+            /**
+             * Explanation
+             * @default
+             */
+            explanation: string;
+            /** Topic */
+            topic?: string | null;
+            /** Scope */
+            scope?: string | null;
+            /** Qualifiers */
+            qualifiers?: string[];
+            /** Origin Evidence Ids */
+            origin_evidence_ids?: string[];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /**
+             * Model Confidence
+             * @default medium
+             * @enum {string}
+             */
+            model_confidence: "high" | "medium" | "low";
+            /**
+             * Evidence Status
+             * @default insufficient
+             * @enum {string}
+             */
+            evidence_status: "supported" | "partially_supported" | "disputed" | "insufficient";
+            /**
+             * Display Confidence
+             * @default low
+             * @enum {string}
+             */
+            display_confidence: "high" | "medium" | "low";
+            /**
+             * Independent Source Count
+             * @default 0
+             */
+            independent_source_count: number;
+            /**
+             * Refuting Source Count
+             * @default 0
+             */
+            refuting_source_count: number;
+            /**
+             * Controversy
+             * @default false
+             */
+            controversy: boolean;
+            /**
+             * Normalized Text
+             * @default
+             */
+            normalized_text: string;
+        };
+        /**
+         * ClaimEvidence
+         * @description 一条 Claim 与一条 Evidence 之间的关系。
+         *
+         *     confidence 是「这条关系判断有多可信」，不是「这个 Claim 有多可信」。
+         *     两者不要混用——关系判断错了，事实判断自然会错，但它们是两个层级的量。
+         *
+         *     review_status 区分「模型说了什么」和「最终采信什么」：
+         *     只有 accepted 才参与 Claim 状态计算。低置信度的 refutes 不能直接把
+         *     知识包标成争议——一次误判就会让整个结论变味。
+         */
+        ClaimEvidence: {
+            /** Claim Id */
+            claim_id: string;
+            /** Evidence Id */
+            evidence_id: string;
+            /**
+             * Relation
+             * @default supports
+             * @enum {string}
+             */
+            relation: "supports" | "refutes" | "supplements" | "mentions";
+            /** Confidence */
+            confidence?: number | null;
+            /** Rationale */
+            rationale?: string | null;
+            /** Evidence Quote */
+            evidence_quote?: string | null;
+            /**
+             * Review Status
+             * @default accepted
+             * @enum {string}
+             */
+            review_status: "accepted" | "needs_review" | "rejected" | "pending";
+        };
+        /**
+         * Controversy
+         * @description 一处争议：谁和谁对立、争的是什么。
+         *
+         *     独立成对象而不是直接读 Claim 的 disputed 状态，是因为
+         *     一个争议主题往往涉及多条 Claim，需要说明「双方到底在争哪一点」。
+         */
+        Controversy: {
+            /** Controversy Id */
+            controversy_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Claim Ids */
+            claim_ids?: string[];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Viewpoints */
+            viewpoints?: components["schemas"]["Viewpoint"][];
         };
         /**
          * CreateGenerationRequest
@@ -218,15 +485,503 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * Evidence
+         * @description 一条来源材料。一次性构建，之后只读。
+         */
+        Evidence: {
+            /** Evidence Id */
+            evidence_id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "zhihu" | "web" | "paper" | "official" | "zhihu_direct_answer";
+            /**
+             * Source Name
+             * @default
+             */
+            source_name: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Url */
+            url?: string | null;
+            /** Author */
+            author?: string | null;
+            /** Content */
+            content: string;
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "answer_excerpt" | "search_snippet" | "web_snippet" | "summary" | "direct_answer";
+            /** Published At */
+            published_at?: string | null;
+            /** Source Question Id */
+            source_question_id?: string | null;
+            /** Credibility */
+            credibility?: ("high" | "medium" | "low") | null;
+            /**
+             * Retrieval Channel
+             * @default
+             */
+            retrieval_channel: string;
+            /** Retrieval Channels */
+            retrieval_channels?: string[];
+            /** Normalized Url */
+            normalized_url?: string | null;
+            /**
+             * Independence Key
+             * @default
+             */
+            independence_key: string;
+            /** Raw Metadata */
+            raw_metadata?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * GenerationResultData
+         * @description 任务完成后的完整结果。
+         *
+         *     package 和 script 是 A 和 B 的核心交付物，
+         *     必须用真实模型而不是 unknown —— 否则前端拿到的类型没有约束力。
+         */
+        GenerationResultData: {
+            /** Task Id */
+            task_id: string;
+            /** Package Id */
+            package_id?: string | null;
+            /** Script Id */
+            script_id?: string | null;
+            /** Depth */
+            depth: string;
+            /** Status */
+            status: string;
+            /** Warnings */
+            warnings?: string[];
+            package?: components["schemas"]["KnowledgePackage"] | null;
+            script?: components["schemas"]["Script"] | null;
+            /** Trace */
+            trace?: components["schemas"]["StageInfo"][];
+        };
+        /** GenerationResultResponse */
+        GenerationResultResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["GenerationResultData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * GenerationTaskData
+         * @description 创建任务 / 查询状态的返回。
+         */
+        GenerationTaskData: {
+            /** Task Id */
+            task_id: string;
+            /** Status */
+            status: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Current Stage */
+            current_stage?: string | null;
+            /** Query */
+            query?: string | null;
+            /** Depth */
+            depth?: string | null;
+            /** Stages */
+            stages?: components["schemas"]["StageInfo"][];
+            /** Warnings */
+            warnings?: string[];
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Package Id */
+            package_id?: string | null;
+            /** Script Id */
+            script_id?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** GenerationTaskResponse */
+        GenerationTaskResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["GenerationTaskData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * GlossaryItem
+         * @description 术语表条目。
+         */
+        GlossaryItem: {
+            /** Term */
+            term: string;
+            /** Definition */
+            definition: string;
+            /** Related Claim Ids */
+            related_claim_ids?: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthData */
+        HealthData: {
+            /** Status */
+            status: string;
+            /** Service */
+            service: string;
+            /** Version */
+            version: string;
+            /** Schema Version */
+            schema_version: string;
+            /** Python */
+            python: string;
+            /** Server Time */
+            server_time: string;
+            /** Features */
+            features?: {
+                [key: string]: boolean;
+            };
+        };
+        /** HealthResponse */
+        HealthResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["HealthData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /** HotData */
+        HotData: {
+            /** Items */
+            items?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Placeholder
+             * @default false
+             */
+            placeholder: boolean;
+            /** Note */
+            note?: string | null;
+        };
+        /** HotResponse */
+        HotResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["HotData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * KnowledgePackage
+         * @description 一次生成的知识总成。创建后原则上只读。
+         */
+        KnowledgePackage: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Package Id */
+            package_id: string;
+            /** Query */
+            query: string;
+            /**
+             * Depth
+             * @default beginner
+             * @enum {string}
+             */
+            depth: "beginner" | "advanced" | "professional";
+            /** Claims */
+            claims?: components["schemas"]["Claim"][];
+            /** Evidence */
+            evidence?: components["schemas"]["Evidence"][];
+            /** Claim Evidences */
+            claim_evidences?: components["schemas"]["ClaimEvidence"][];
+            /** Consensus */
+            consensus?: string[];
+            /** Controversies */
+            controversies?: components["schemas"]["Controversy"][];
+            /** Unresolved Questions */
+            unresolved_questions?: string[];
+            analogy?: components["schemas"]["Analogy"] | null;
+            /** Glossary */
+            glossary?: components["schemas"]["GlossaryItem"][];
+            /** Related Questions */
+            related_questions?: components["schemas"]["RelatedQuestion"][];
+            /** Scripts */
+            scripts?: {
+                [key: string]: components["schemas"]["Script"];
+            };
+            /** Trace */
+            trace?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+            /**
+             * Finalized
+             * @default false
+             */
+            finalized: boolean;
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Internal Conflicts
+             * @default 0
+             */
+            internal_conflicts: number;
+        };
+        /** KnowledgePackageResponse */
+        KnowledgePackageResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["KnowledgePackage"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * RelatedQuestion
+         * @description 关联问题。
+         *
+         *     source 必须标注，否则前端无法区分「模型想的」和「知乎真有人问的」。
+         */
+        RelatedQuestion: {
+            /**
+             * Question Id
+             * @default
+             */
+            question_id: string;
+            /** Question */
+            question: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Source
+             * @default llm
+             * @enum {string}
+             */
+            source: "llm" | "zhihu_discovery";
+            /** Url */
+            url?: string | null;
+        };
+        /** RelatedQuestionsData */
+        RelatedQuestionsData: {
+            /** Items */
+            items?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** RelatedQuestionsResponse */
+        RelatedQuestionsResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["RelatedQuestionsData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+        };
+        /**
+         * Scene
+         * @description 播放器的一帧。
+         */
+        Scene: {
+            /** Scene Id */
+            scene_id: string;
+            /**
+             * Order
+             * @default 0
+             */
+            order: number;
+            /**
+             * Start Ms
+             * @default 0
+             */
+            start_ms: number;
+            /**
+             * End Ms
+             * @default 0
+             */
+            end_ms: number;
+            /**
+             * Narration
+             * @default
+             */
+            narration: string;
+            /**
+             * Subtitle
+             * @default
+             */
+            subtitle: string;
+            visual?: components["schemas"]["Visual"];
+            /** Highlight Terms */
+            highlight_terms?: string[];
+            /** Claim Ids */
+            claim_ids?: string[];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Audio Url */
+            audio_url?: string | null;
+            /** Audio Duration Ms */
+            audio_duration_ms?: number | null;
+        };
+        /**
+         * Script
+         * @description 一份完整讲解脚本（对应一个深度）。
+         */
+        Script: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Script Id */
+            script_id: string;
+            /**
+             * Package Id
+             * @default
+             */
+            package_id: string;
+            /**
+             * Depth
+             * @default beginner
+             * @enum {string}
+             */
+            depth: "beginner" | "advanced" | "professional";
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Scenes */
+            scenes?: components["schemas"]["Scene"][];
+            /**
+             * Total Duration Ms
+             * @default 0
+             */
+            total_duration_ms: number;
+            /** Meta */
+            meta?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * StageInfo
+         * @description 任务阶段记录。
+         */
+        StageInfo: {
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
+        /** SwitchDepthData */
+        SwitchDepthData: {
+            /** Script Id */
+            script_id: string;
+            /** Package Id */
+            package_id: string;
+            /** Depth */
+            depth: string;
+            /** Status */
+            status: string;
+            /** Cached */
+            cached: boolean;
+            /** Scenes */
+            scenes?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** SwitchDepthRequest */
         SwitchDepthRequest: {
             /** Depth */
             depth: string;
+        };
+        /** SwitchDepthResponse */
+        SwitchDepthResponse: {
+            /**
+             * Success
+             * @default true
+             */
+            success: boolean;
+            data?: components["schemas"]["SwitchDepthData"] | null;
+            error?: components["schemas"]["ApiError"] | null;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -240,6 +995,45 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Viewpoint
+         * @description 争议中的一方立场。
+         */
+        Viewpoint: {
+            /** Position */
+            position: string;
+            /** Claim Ids */
+            claim_ids?: string[];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+        };
+        /**
+         * Visual
+         * @description 一个 Scene 的画面。
+         */
+        Visual: {
+            /**
+             * Type
+             * @default text
+             * @enum {string}
+             */
+            type: "illustration" | "text" | "diagram" | "chart" | "formula" | "comparison";
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Asset Url */
+            asset_url?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            /** Left */
+            left?: string | null;
+            /** Right */
+            right?: string | null;
         };
     };
     responses: never;
@@ -265,7 +1059,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
         };
@@ -289,7 +1083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GenerationTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -320,7 +1114,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GenerationTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -351,7 +1145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CancelResponse"];
                 };
             };
             /** @description Validation Error */
@@ -382,7 +1176,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GenerationResultResponse"];
                 };
             };
             /** @description Validation Error */
@@ -410,6 +1204,37 @@ export interface operations {
                 "application/json": components["schemas"]["SwitchDepthRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchDepthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trace_api_v1_generations__task_id__trace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -448,7 +1273,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["KnowledgePackageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -479,7 +1304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RelatedQuestionsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -514,7 +1339,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -543,7 +1368,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HotResponse"];
                 };
             };
         };

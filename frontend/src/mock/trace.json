@@ -1,0 +1,23 @@
+{
+  "task_id": "demo",
+  "total_duration_ms": 1860,
+  "budget": {
+    "analyzed": 36,
+    "deferred": 12,
+    "truncated": true,
+    "per_claim_analyzed": {
+      "cl_001": 6,
+      "cl_002": 3,
+      "cl_003": 0,
+      "cl_004": 2
+    },
+    "per_claim_deferred": {
+      "cl_002": 5,
+      "cl_003": 7
+    },
+    "claims_without_analysis": ["cl_003"],
+    "not_selected_claim_ids": ["cl_004"],
+    "failed": false,
+    "errors": []
+  }
+}

@@ -1,5 +1,7 @@
 import { request } from './client'
 import type { components } from '../types/api'
+import type { TraceBudget } from '../types/trace'
+import { normalizeBudget } from '../types/trace'
 
 type CreateGenerationRequest = components['schemas']['CreateGenerationRequest']
 type SwitchDepthRequest = components['schemas']['SwitchDepthRequest']
@@ -47,4 +49,16 @@ export function switchDepth(taskId: string, payload: SwitchDepthRequest) {
     `/generations/${encodeURIComponent(taskId)}/script`,
     { method: 'POST', body: JSON.stringify(payload) },
   )
+}
+
+/**
+ * B-Q1：读执行轨迹里的预算快照。
+ * trace 响应在 OpenAPI 中是 unknown，因此 data 用 Record 接收再归一化出 budget。
+ * 失败不在这里吞掉，由调用方决定如何降级（页面仍按「分析完成」正常展示）。
+ */
+export async function getTraceBudget(taskId: string): Promise<TraceBudget> {
+  const data = await request<Record<string, unknown>>(
+    `/generations/${encodeURIComponent(taskId)}/trace`,
+  )
+  return normalizeBudget(data?.budget)
 }

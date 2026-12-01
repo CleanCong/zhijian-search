@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import scriptData from '../../mock/script.json'
-import type { Depth, Scene, Script } from '../../types/ui'
+import type { Depth, Scene } from '../../types/ui'
+import { normalizeScriptMap } from '../../types/ui'
 
-const scripts = scriptData as unknown as Record<Depth, Script>
+const scripts = normalizeScriptMap(scriptData)
 
 /**
  * 播放器状态：时间轴完全以后端给的毫秒数为准，

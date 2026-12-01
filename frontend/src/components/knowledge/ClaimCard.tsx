@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import type { Claim, ClaimEvidence, Evidence } from '../../types/package'
+import type { TraceBudget } from '../../types/trace'
+import {
+  COMPLETENESS_DETAIL,
+  COMPLETENESS_LABEL,
+  judgeCompleteness,
+  showsEvidenceStatus,
+} from './completeness'
 import {
   CONFIDENCE_LABEL,
-  RELATION_LABEL,
+  STATUS_LABEL,
+  collapseReason,
   getClaimEvidence,
   sourceLine,
 } from './utils'
@@ -12,14 +20,41 @@ interface Props {
   allEvidence: Evidence[]
   allLinks: ClaimEvidence[]
   isConsensus: boolean
+  /** 低可信主张默认折叠，但整条始终留在列表里，可展开查看。 */
+  defaultCollapsed?: boolean
+  /** B-Q1：来自 GET /trace 的预算快照；缺失时按「分析完成」展示，不臆造状态。 */
+  budget?: TraceBudget | null
 }
 
-export default function ClaimCard({ claim, allEvidence, allLinks, isConsensus }: Props) {
-  const [open, setOpen] = useState(false)
+export default function ClaimCard({
+  claim,
+  allEvidence,
+  allLinks,
+  isConsensus,
+  defaultCollapsed = false,
+  budget,
+}: Props) {
+  const [expanded, setExpanded] = useState(!defaultCollapsed)
+  const [sourcesOpen, setSourcesOpen] = useState(false)
   const sources = getClaimEvidence(claim, allEvidence, allLinks)
 
+  // 分析完整性是独立维度：不重算 evidence_status，只决定标签显隐与附加说明。
+  const completeness = judgeCompleteness(claim.claim_id, budget)
+  const showStatus = showsEvidenceStatus(completeness)
+  const statusTag = showStatus && (
+    <span className="status-label">{STATUS_LABEL[claim.evidence_status]}</span>
+  )
+  const incompleteTag = completeness !== 'complete' && (
+    <>
+      <span className={`completeness-tag completeness-${completeness}`}>
+        {COMPLETENESS_LABEL[completeness]}
+      </span>
+      <span className="completeness-detail">{COMPLETENESS_DETAIL[completeness]}</span>
+    </>
+  )
+
   return (
-    <article className="claim-card">
+    <article className={`claim-card${defaultCollapsed ? ' claim-card-weak' : ''}`}>
       <div className="claim-head">
         <p className="claim-text">{claim.claim_text}</p>
         <span className={`badge badge-${claim.display_confidence}`}>
@@ -27,34 +62,78 @@ export default function ClaimCard({ claim, allEvidence, allLinks, isConsensus }:
         </span>
       </div>
 
-      <div className="claim-meta">
-        {isConsensus && <span className="consensus-tag">共识</span>}
-        {claim.scope && <span>适用范围：{claim.scope}</span>}
-        {claim.controversy && <span className="dispute-tag">存在不同说法</span>}
-      </div>
+      {!expanded ? (
+        <>
+          <div className="claim-meta">
+            {statusTag}
+            {incompleteTag}
+            <span className="weak-tag">支撑较弱 · 已收起</span>
+          </div>
+          <p className="collapse-reason">收起原因：{collapseReason(claim)}</p>
+          <button
+            type="button"
+            className="source-toggle"
+            onClick={() => setExpanded(true)}
+            aria-expanded={false}
+          >
+            展开查看依据
+            <span className="chevron" aria-hidden="true" />
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="claim-meta">
+            {statusTag}
+            {incompleteTag}
+            {isConsensus && <span className="consensus-tag">共识</span>}
+            {claim.scope && <span>适用范围：{claim.scope}</span>}
+            {claim.controversy && <span className="dispute-tag">存在不同说法</span>}
+          </div>
 
-      <button type="button" className="source-toggle" onClick={() => setOpen((v) => !v)}>
-        {open ? '收起来源' : `查看来源（${sources.length}）`}
-        <span className={`chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+          <button
+            type="button"
+            className="source-toggle"
+            onClick={() => setSourcesOpen((v) => !v)}
+            aria-expanded={sourcesOpen}
+          >
+            {sourcesOpen ? '收起来源' : `查看来源（${sources.length}）`}
+            <span className={`chevron${sourcesOpen ? ' is-open' : ''}`} aria-hidden="true" />
+          </button>
 
-      {open && (
-        <ul className="source-list">
-          {sources.map(({ item, relation, quote }) => (
-            <li key={item.evidence_id} className="source-item">
-              <div className="source-title">
-                <span className={`relation relation-${relation}`}>
-                  {RELATION_LABEL[relation]}
-                </span>
-                <a href={item.url} target="_blank" rel="noreferrer">
-                  {item.title}
-                </a>
-              </div>
-              {quote && <p className="source-quote">「{quote}」</p>}
-              <p className="source-line">{sourceLine(item)}</p>
-            </li>
-          ))}
-        </ul>
+          {sourcesOpen && (
+            <ul className="source-list">
+              {sources.map(({ item, kind, label, quote }) => (
+                <li key={item.evidence_id} className="source-item">
+                  <div className="source-title">
+                    <span className={`relation relation-${kind}`}>
+                      {label}
+                    </span>
+                    <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
+                      {item.title}
+                    </a>
+                  </div>
+                  {quote && <p className="source-quote">「{quote}」</p>}
+                  <p className="source-line">{sourceLine(item)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {defaultCollapsed && (
+            <button
+              type="button"
+              className="source-toggle"
+              onClick={() => {
+                setExpanded(false)
+                setSourcesOpen(false)
+              }}
+              aria-expanded
+            >
+              收起这条说法
+              <span className="chevron is-open" aria-hidden="true" />
+            </button>
+          )}
+        </>
       )}
     </article>
   )

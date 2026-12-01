@@ -1,7 +1,8 @@
 """生成编排：串起 检索 → 知识包 → 脚本。
 
-阶段 0–2 用 Mock 数据，但**流程、状态机、异常处理都是真的**。
-等 A 和 B 交付后，只替换 build_mock_package / build_mock_script 两处调用。
+mock 模式的知识包来自内置假数据，real 模式来自 A 的构建链路；
+脚本统一由 B 的生成器产出，生成后走 validate_script 自检。
+流程、状态机、异常处理保持原样。
 
 跑在后台线程里，接口立即返回 task_id。
 """
@@ -13,9 +14,10 @@ import threading
 import time
 
 from api.errors import GENERATION_FAILED
+from generation import generate_script, validate_script
 from services.cache_service import lookup_package, store_package
 from storage.repositories import trace_repo
-from services.mock_data import build_mock_package, build_mock_script
+from services.mock_data import build_mock_package
 from services.store import get_package, save_package, save_script
 from services.task_service import task_service
 
@@ -193,7 +195,8 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 pkg = get_package(pkg_id) if pkg_id else None
                 if pkg is None:
                     raise RuntimeError("知识包缺失，无法生成脚本")
-                script = build_mock_script(pkg, depth)
+                script = generate_script(pkg, depth)
+                validate_script(script, pkg)   # 生成后自检，不合法就让任务失败
                 save_script(script)
                 task_service.set_fields(task_id, script_id=script.script_id)
 

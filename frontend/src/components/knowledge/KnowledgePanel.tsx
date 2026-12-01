@@ -1,16 +1,48 @@
+import { useEffect, useState } from 'react'
+import { getTraceBudget } from '../../api/generation'
 import packageData from '../../mock/package.json'
-import type { KnowledgePackage } from '../../types/package'
+import traceData from '../../mock/trace.json'
+import { normalizePackage } from '../../types/package'
+import { normalizeBudget, type TraceBudget } from '../../types/trace'
 import ClaimCard from './ClaimCard'
 import ControversyPanel from './ControversyPanel'
 import QuestionPanel from './QuestionPanel'
+import { budgetSummary } from './completeness'
+import { allControversies, displayClaims } from './utils'
 
-const data = packageData as unknown as KnowledgePackage
+const data = normalizePackage(packageData)
+// 演示模式用随包附带的 trace 快照；接上真实任务后由 GET /trace 覆盖。
+const demoBudget = normalizeBudget(traceData.budget)
+
+function readTaskId(): string {
+  if (typeof window === 'undefined') return ''
+  const params = new URLSearchParams(window.location.search)
+  return params.get('task_id') ?? ''
+}
 
 export default function KnowledgePanel() {
-  const consensusIds = new Set(data.consensus)
+  const [budget, setBudget] = useState<TraceBudget | null>(demoBudget)
 
-  // 低可信主张不放进主要说法，它会在争议卡片里以「已收起」形态出现
-  const mainClaims = data.claims.filter((claim) => claim.display_confidence !== 'low')
+  useEffect(() => {
+    const taskId = readTaskId()
+    if (!taskId) return
+    let alive = true
+    getTraceBudget(taskId)
+      .then((result) => {
+        if (alive) setBudget(result)
+      })
+      .catch(() => {
+        // 拿不到 trace 不误导：保留演示快照，不臆造「分析未完成」。
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const consensusIds = new Set(data.consensus)
+  const claims = displayClaims(data)
+  const controversies = allControversies(data)
+  const summary = budgetSummary(budget)
 
   return (
     <div className="knowledge">
@@ -22,6 +54,7 @@ export default function KnowledgePanel() {
           以下判断基于 {data.claims.length} 条主张、{data.evidence.length} 条来源，
           其中 {data.controversies.length} 处存在分歧。
         </p>
+        {summary && <p className="budget-summary">{summary}</p>}
       </section>
 
       {/* 术语前置：先懂词，再看复杂说法 */}
@@ -42,33 +75,45 @@ export default function KnowledgePanel() {
         </section>
       )}
 
-      {/* 观点卡：每条带证据状态与可展开来源 */}
+      {/* 观点卡：全部主张都在；低可信只折叠，不删除 */}
       <section className="claims-block">
         <div className="section-head">
-          <h2>主要说法</h2>
-          <span className="section-hint">点开可看每条依据谁的说法</span>
+          <h2>全部说法</h2>
+          <span className="section-hint">含支撑较弱的主张，点开可查看</span>
         </div>
         <div className="claims-list">
-          {mainClaims.map((claim) => (
+          {claims.map(({ claim, collapsed }) => (
             <ClaimCard
               key={claim.claim_id}
               claim={claim}
               allEvidence={data.evidence}
               allLinks={data.claim_evidences}
               isConsensus={consensusIds.has(claim.claim_id)}
+              defaultCollapsed={collapsed}
+              budget={budget}
             />
           ))}
         </div>
       </section>
 
-      {/* 争议：双方观点全保留，低可信一方在卡片内收起可展开 */}
-      {data.controversies.length > 0 && (
-        <ControversyPanel
-          controversy={data.controversies[0]}
-          claims={data.claims}
-          allEvidence={data.evidence}
-          allLinks={data.claim_evidences}
-        />
+      {/* 争议：全部争议都展示，双方观点保留，低可信一方在卡片内收起可展开 */}
+      {controversies.length > 0 && (
+        <section className="controversy-block">
+          <div className="section-head">
+            <h2>存在分歧的说法</h2>
+            <span className="section-hint">不同说法都被保留，判断权在你</span>
+          </div>
+          {controversies.map((controversy) => (
+            <ControversyPanel
+              key={controversy.controversy_id}
+              controversy={controversy}
+              claims={data.claims}
+              allEvidence={data.evidence}
+              allLinks={data.claim_evidences}
+              budget={budget}
+            />
+          ))}
+        </section>
       )}
 
       {/* 未解问题 */}

@@ -122,8 +122,10 @@ def test_full_generation_flow(client):
     assert len(pkg["controversies"]) == 1
     assert len(pkg["glossary"]) == 3
     assert pkg["schema_version"] == "1.0"
-    assert len(script["scenes"]) == 3
-    assert [x["order"] for x in script["scenes"]] == [0, 1, 2]
+    scenes = script["scenes"]
+    assert len(scenes) >= 3, "真实生成器至少应给出开场/主张/争议帧"
+    assert [x["order"] for x in scenes] == list(range(len(scenes)))
+    assert script["meta"]["generator"] in ("template", "fallback")
 
 
 def test_result_before_ready_returns_409_semantics(client):
@@ -155,7 +157,7 @@ def test_switch_depth_reuses_package(client):
     assert r["depth"] == "professional"
     assert r["package_id"] == base["package_id"]     # 知识包没换
     assert r["cached"] is False
-    assert len(r["scenes"]) == 3
+    assert len(r["scenes"]) > len(base["script"]["scenes"]), "专业档应比入门档帧数更多"
 
     # 再切一次同档，应命中缓存
     r2 = client.post(f"{P}/generations/{tid}/script", json={"depth": "professional"}).json()["data"]

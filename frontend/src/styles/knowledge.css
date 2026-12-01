@@ -67,6 +67,61 @@
   box-shadow: var(--shadow);
 }
 
+/* 低可信主张：留在列表里，只是视觉上后退一步 */
+.claim-card-weak {
+  background: var(--paper);
+}
+
+.status-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--line);
+}
+
+/* B-Q1 分析完整性：与证据状态（下划线）用不同形态区分，颜色只用现有赭石/墨色。 */
+.budget-summary {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--signal);
+  background: var(--signal-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--signal);
+}
+
+.completeness-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px dashed var(--signal);
+  color: var(--signal);
+  white-space: nowrap;
+}
+
+.completeness-not_analyzed,
+.completeness-not_selected {
+  border-style: solid;
+  background: var(--signal-soft);
+}
+
+.completeness-detail {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.completeness-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
 .claim-head {
   display: flex;
   align-items: flex-start;
@@ -199,6 +254,15 @@
   background: var(--signal-soft);
 }
 
+/* 非关系判断：抽取来源 / 待判断 / 关系尚未判定，用虚线框与真实判断区分 */
+.relation-origin,
+.relation-pending,
+.relation-unjudged {
+  color: var(--ink-soft);
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+
 .source-quote {
   margin: 8px 0 0;
   font-size: 13px;
@@ -218,6 +282,10 @@
   border-radius: 6px;
   padding: 22px;
   box-shadow: var(--shadow);
+}
+
+.controversy-card + .controversy-card {
+  margin-top: 16px;
 }
 
 .controversy-card h3 {

@@ -4,9 +4,9 @@ import { APP_NAME } from './config'
 import Player from './components/player/Player'
 import KnowledgePanel from './components/knowledge/KnowledgePanel'
 import scriptData from './mock/script.json'
-import type { Depth, Script } from './types/ui'
+import { normalizeScriptMap } from './types/ui'
 
-const title = (scriptData as unknown as Record<Depth, Script>).beginner.title
+const title = normalizeScriptMap(scriptData).beginner.title
 
 export default function App() {
   return (

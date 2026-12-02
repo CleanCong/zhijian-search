@@ -97,6 +97,14 @@ class MatchReport:
     per_claim_deferred: dict[str, int] = field(default_factory=dict)
     claims_without_analysis: list[str] = field(default_factory=list)
 
+    # 未入选本轮深度分析的 Claim（A 的 Claim 数量控制产生，C 只透传）
+    #
+    # 字段名统一为 not_selected_*，不用 unselected_*：
+    #   「not selected」表达的是"这轮没选它"，不是"它被淘汰了"。
+    # reasons 必须有 —— 只给 ID 的话，Trace 答不出"为什么这条没分析"。
+    not_selected_claim_ids: list[str] = field(default_factory=list)
+    not_selected_reasons: dict[str, str] = field(default_factory=dict)
+
     # 预算截断情况：候选总对数、实际分析、因预算跳过
     candidate_pairs_total: int = 0
     candidate_pairs_analyzed: int = 0
@@ -122,6 +130,8 @@ class MatchReport:
             "per_claim_analyzed": self.per_claim_analyzed,
             "per_claim_deferred": self.per_claim_deferred,
             "claims_without_analysis": self.claims_without_analysis,
+            "not_selected_claim_ids": self.not_selected_claim_ids,
+            "not_selected_reasons": self.not_selected_reasons,
             "candidate_pairs_analyzed": self.candidate_pairs_analyzed,
             "candidate_pairs_deferred": self.candidate_pairs_deferred,
             "budget_truncated": self.budget_truncated,

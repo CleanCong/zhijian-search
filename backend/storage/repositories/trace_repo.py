@@ -79,7 +79,9 @@ class TraceRepository:
                                                  "analyzed", "deferred", "truncated",
                                                  "per_claim_analyzed",
                                                  "per_claim_deferred",
-                                                 "claims_without_analysis")
+                                                 "claims_without_analysis",
+                                                 "not_selected_claim_ids",
+                                                 "not_selected_reasons")
                                if k in d})
 
         return {

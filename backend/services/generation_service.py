@@ -184,6 +184,8 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                             "per_claim_analyzed": build_report.per_claim_analyzed,
                             "per_claim_deferred": build_report.per_claim_deferred,
                             "claims_without_analysis": build_report.claims_without_analysis,
+                            "not_selected_claim_ids": build_report.not_selected_claim_ids,
+                            "not_selected_reasons": build_report.not_selected_reasons,
                         })
                 if not cache_hit:
                     save_package(pkg)

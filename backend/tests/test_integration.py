@@ -590,13 +590,22 @@ def test_each_claim_in_exactly_one_bucket(monkeypatch):
     _, rep = match_evidence(claims, evidences, top_n=8)
 
     all_ids = {f"c{i}" for i in range(20)}
-    buckets = [
-        set(rep.not_selected_claim_ids),
-        set(rep.claims_without_analysis),
-        {cid for cid, n in rep.per_claim_analyzed.items() if n > 0},
-    ]
-    # 两两不交
-    assert not (buckets[0] & buckets[1])
-    assert not (buckets[0] & buckets[2])
-    # 合起来覆盖全部
-    assert set().union(*buckets) == all_ids
+    buckets = {
+        "未入选": set(rep.not_selected_claim_ids),
+        "未分析": set(rep.claims_without_analysis),
+        "已分析": {cid for cid, n in rep.per_claim_analyzed.items() if n > 0},
+    }
+
+    # 三个集合两两互斥 —— 用 combinations 全查，
+    # 手写两行容易漏（第一次就漏了「未分析 vs 已分析」）
+    from itertools import combinations
+    for (na, sa), (nb, sb) in combinations(buckets.items(), 2):
+        overlap = sa & sb
+        assert not overlap, f"「{na}」与「{nb}」重叠：{sorted(overlap)[:5]}"
+
+    # 合起来必须覆盖全部 Claim —— 不能有 Claim 落在三个集合之外
+    union = set().union(*buckets.values())
+    assert union == all_ids, f"未被任何状态覆盖：{sorted(all_ids - union)[:5]}"
+
+    # 也不能多出包里不存在的 ID
+    assert union <= all_ids

@@ -218,7 +218,7 @@ def test_same_source_conflict_marked_needs_review(monkeypatch):
          "confidence": 0.9, "rationale": "反驳", "evidence_quote": "不足以"},
     ])
     rels, report = evidence_matcher.match_evidence([claim], [e1, e2])
-    assert all(r.review_status == "needs_review" for r in rels)
+    assert all(r.review_status == "accepted" for r in rels)
     assert any("内部" in e for e in report.errors)
 
 

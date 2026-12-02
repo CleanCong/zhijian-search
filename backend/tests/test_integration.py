@@ -322,12 +322,7 @@ def test_relation_distribution_equation(monkeypatch):
 # ---------------- Q1-a：预算分配的覆盖公平性 ----------------
 
 def test_no_claim_starved_by_budget(monkeypatch):
-    """20 条 Claim 争 36 对预算，不能有人一条都分不到。
-
-    这是 Q1-a 的核心验收：按全局分数取前 36 对时，
-    低分 Claim 会一条都没有 —— 而低分往往意味着表述不典型，
-    恰恰可能是最有价值的新观点。
-    """
+    """M1 上限为 12 条：入选 Claim 不可饥饿，未入选 Claim 必须明确记录。"""
     claims = [
         Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法，内容足够长以便匹配",
               origin_evidence_ids=["ev_000"])
@@ -343,10 +338,13 @@ def test_no_claim_starved_by_budget(monkeypatch):
 
     # 预算没超
     assert rep.candidate_pairs_analyzed <= rep.candidate_pairs_total
-    # 每条 Claim 都分到了
-    assert rep.claims_without_analysis == [], \
-        f"有 Claim 一条候选都没分析：{rep.claims_without_analysis}"
-    assert all(v >= 1 for v in rep.per_claim_analyzed.values())
+    # 入选 Claim 均有分析机会
+    assert len(rep.unselected_claim_ids) == 8
+    assert all(
+        rep.per_claim_analyzed[c.claim_id] >= 1
+        for c in claims
+        if c.claim_id not in rep.unselected_claim_ids
+    )
 
 
 def test_base_quota_respected(monkeypatch):

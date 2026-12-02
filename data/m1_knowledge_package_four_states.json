@@ -1,0 +1,295 @@
+{
+  "schema_version": "1.0",
+  "package_id": "kp_m1_four_states",
+  "query": "飞机为什么能飞起来？",
+  "depth": "beginner",
+  "claims": [
+    {
+      "claim_id": "c_supported",
+      "claim_text": "压力差是升力的重要机制",
+      "claim_type": "mechanism",
+      "explanation": "",
+      "topic": null,
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "medium",
+      "evidence_status": "supported",
+      "display_confidence": "medium",
+      "independent_source_count": 2,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "压力差是升力的重要机制"
+    },
+    {
+      "claim_id": "c_partial",
+      "claim_text": "扫地机器人基站可减少倒灰工作",
+      "claim_type": "experience",
+      "explanation": "",
+      "topic": null,
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "medium",
+      "evidence_status": "partially_supported",
+      "display_confidence": "medium",
+      "independent_source_count": 1,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "扫地机器人基站可减少倒灰工作"
+    },
+    {
+      "claim_id": "c_disputed",
+      "claim_text": "伯努利效应可以完整解释升力",
+      "claim_type": "mechanism",
+      "explanation": "",
+      "topic": null,
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "medium",
+      "evidence_status": "disputed",
+      "display_confidence": "low",
+      "independent_source_count": 0,
+      "refuting_source_count": 1,
+      "controversy": true,
+      "normalized_text": "伯努利效应可以完整解释升力"
+    },
+    {
+      "claim_id": "c_insufficient",
+      "claim_text": "定制柜甲醛一定超标",
+      "claim_type": "fact",
+      "explanation": "",
+      "topic": null,
+      "scope": null,
+      "qualifiers": [],
+      "origin_evidence_ids": [],
+      "evidence_ids": [],
+      "model_confidence": "medium",
+      "evidence_status": "insufficient",
+      "display_confidence": "low",
+      "independent_source_count": 0,
+      "refuting_source_count": 0,
+      "controversy": false,
+      "normalized_text": "定制柜甲醛一定超标"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_supported_1",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "压力差形成向上的压力合力，是升力的重要机制。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_supported_1",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_supported_2",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "机翼上下表面压力差确实会产生净向上力。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_supported_2",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_partial",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "基站可以自动集尘，减少人工倒灰。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_partial",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_support_dispute",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "伯努利效应有助于解释部分压力差。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_dispute_support",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_refute_dispute",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "伯努利效应不能完整解释机翼升力。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_dispute_refute",
+      "raw_metadata": null
+    },
+    {
+      "evidence_id": "ev_insufficient",
+      "source_type": "zhihu",
+      "source_name": "知乎",
+      "title": "",
+      "url": null,
+      "author": null,
+      "content": "定制柜可能有不同颜色款式。",
+      "content_type": "answer_excerpt",
+      "published_at": null,
+      "source_question_id": null,
+      "credibility": null,
+      "retrieval_channel": "",
+      "retrieval_channels": [],
+      "normalized_url": null,
+      "independence_key": "source_insufficient",
+      "raw_metadata": null
+    }
+  ],
+  "claim_evidences": [
+    {
+      "claim_id": "c_supported",
+      "evidence_id": "ev_supported_1",
+      "relation": "supports",
+      "confidence": 0.95,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "c_supported",
+      "evidence_id": "ev_supported_2",
+      "relation": "supports",
+      "confidence": 0.93,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "c_partial",
+      "evidence_id": "ev_partial",
+      "relation": "supports",
+      "confidence": 0.91,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "c_disputed",
+      "evidence_id": "ev_support_dispute",
+      "relation": "supplements",
+      "confidence": 0.88,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "c_disputed",
+      "evidence_id": "ev_refute_dispute",
+      "relation": "refutes",
+      "confidence": 0.9,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    },
+    {
+      "claim_id": "c_insufficient",
+      "evidence_id": "ev_insufficient",
+      "relation": "mentions",
+      "confidence": 0.72,
+      "rationale": null,
+      "evidence_quote": null,
+      "review_status": "accepted"
+    }
+  ],
+  "consensus": [
+    "c_supported"
+  ],
+  "controversies": [
+    {
+      "controversy_id": "ct_c_disputed",
+      "title": "关于伯努利效应是否能完整解释升力存在分歧",
+      "description": "",
+      "claim_ids": [
+        "c_disputed"
+      ],
+      "evidence_ids": [
+        "ev_support_dispute",
+        "ev_refute_dispute"
+      ],
+      "viewpoints": [
+        {
+          "position": "伯努利效应可以解释部分压力差",
+          "claim_ids": [
+            "c_disputed"
+          ],
+          "evidence_ids": [
+            "ev_support_dispute"
+          ]
+        },
+        {
+          "position": "伯努利效应不能完整解释升力",
+          "claim_ids": [
+            "c_disputed"
+          ],
+          "evidence_ids": [
+            "ev_refute_dispute"
+          ]
+        }
+      ]
+    }
+  ],
+  "unresolved_questions": [
+    "定制柜甲醛是否超标尚缺少板材检测和胶水检测证据"
+  ],
+  "analogy": null,
+  "glossary": [],
+  "related_questions": [],
+  "scripts": {},
+  "trace": [],
+  "created_at": "",
+  "finalized": true,
+  "warnings": [],
+  "internal_conflicts": 0
+}

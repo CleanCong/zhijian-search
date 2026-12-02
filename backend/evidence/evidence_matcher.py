@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from models import Claim, ClaimEvidence, Evidence
 from models.claim import RELATION_LABELS, Relation
-from evidence.candidate_retriever import retrieve_candidates
+from evidence.candidate_retriever import Candidate, retrieve_candidates
 from evidence.relation_classifier import classify_relations
 
 # 采纳门槛。这两个数是工程起始值，需要用人工标注样本校准，
@@ -42,6 +42,39 @@ MAX_PAIRS = BATCH_SIZE * MAX_BATCHES
 BASE_QUOTA_PER_CLAIM = 2
 
 VALID_RELATIONS = set(RELATION_LABELS.keys())
+MAX_DEEP_ANALYSIS_CLAIMS = 12
+
+
+def _select_claims_for_deep_analysis(
+    claims: list[Claim],
+    by_claim: dict[str, list[Candidate]],
+) -> tuple[list[Claim], list[str]]:
+    """按主题/类型轮流选 12 条，避免简单按分数只取热门观点。"""
+    if len(claims) <= MAX_DEEP_ANALYSIS_CLAIMS:
+        return claims, []
+
+    groups: dict[str, list[Claim]] = {}
+    for claim in claims:
+        theme = claim.topic or claim.claim_type or "未分类"
+        groups.setdefault(theme, []).append(claim)
+
+    selected: list[Claim] = []
+    while len(selected) < MAX_DEEP_ANALYSIS_CLAIMS:
+        progressed = False
+        for theme in list(groups):
+            items = groups[theme]
+            if not items:
+                continue
+            selected.append(items.pop(0))
+            progressed = True
+            if len(selected) >= MAX_DEEP_ANALYSIS_CLAIMS:
+                break
+        if not progressed:
+            break
+
+    selected_ids = {c.claim_id for c in selected}
+    unselected = [c.claim_id for c in claims if c.claim_id not in selected_ids]
+    return selected, unselected
 
 
 @dataclass
@@ -69,6 +102,8 @@ class MatchReport:
     candidate_pairs_analyzed: int = 0
     candidate_pairs_deferred: int = 0
     budget_truncated: bool = False
+    unselected_claim_ids: list[str] = field(default_factory=list)
+    candidate_allocations: dict[str, str] = field(default_factory=dict)
 
     errors: list[str] = field(default_factory=list)
 
@@ -91,6 +126,8 @@ class MatchReport:
             "candidate_pairs_deferred": self.candidate_pairs_deferred,
             "budget_truncated": self.budget_truncated,
             "errors": self.errors,
+            "unselected_claim_ids": self.unselected_claim_ids,
+            "candidate_allocations": self.candidate_allocations,
         }
 
 
@@ -139,19 +176,66 @@ def match_evidence(
         for items in by_claim.values():
             items.sort(key=lambda x: x.score, reverse=True)
 
-        # Claim 太多时，基础配额要跟着降，否则一轮就超预算
-        base = min(BASE_QUOTA_PER_CLAIM, max_pairs // max(len(by_claim), 1))
+        claim_objects = [c for c in claims if c.claim_id in by_claim]
+        deep_claims, unselected_ids = _select_claims_for_deep_analysis(
+            claim_objects,
+            by_claim,
+        )
+        report.unselected_claim_ids = unselected_ids
 
+        deep_ids = {c.claim_id for c in deep_claims}
+        for items in list(by_claim.values()):
+            cid = items[0].claim_id if items else ""
+            if cid not in deep_ids:
+                deferred.extend(items)
+                by_claim.pop(cid, None)
+
+        # 第一轮：入选 Claim 各拿基础配额；基础配额不得因候选分数垄断。
+        base = min(BASE_QUOTA_PER_CLAIM, max_pairs // max(len(by_claim), 1))
         selected = []
-        for items in by_claim.values():
-            selected.extend(items[:base])
+        base_keys: dict[str, set[str]] = {}
+        for cid, items in by_claim.items():
+            first = items[:base]
+            selected.extend(first)
             del items[:base]
+            base_keys[cid] = {
+                ev.independence_key
+                for ev in evidences
+                if ev.evidence_id in {x.evidence_id for x in first}
+                and ev.independence_key
+            }
 
         remaining = max_pairs - len(selected)
         rest = [c for items in by_claim.values() for c in items]
-        rest.sort(key=lambda x: x.score, reverse=True)
-        selected.extend(rest[:max(remaining, 0)])
-        deferred = rest[max(remaining, 0):]
+
+        # 第二轮优先级：
+        # 1. 不同 independence_key，补独立来源
+        # 2. 当前候选覆盖较少的低覆盖 Claim
+        # 3. 最后才按候选分数
+        coverage_count = {cid: len(items) for cid, items in by_claim.items()}
+        evidence_by_id = {ev.evidence_id: ev for ev in evidences}
+
+        def allocation_key(candidate: Candidate) -> tuple:
+            ev = evidence_by_id.get(candidate.evidence_id)
+            key = ev.independence_key if ev else ""
+            independent = 0 if key and key not in base_keys.get(candidate.claim_id, set()) else 1
+            low_coverage = coverage_count.get(candidate.claim_id, 0)
+            return independent, low_coverage, -candidate.score
+
+        rest.sort(key=allocation_key)
+        second = rest[:max(remaining, 0)]
+        selected.extend(second)
+        delayed = rest[max(remaining, 0):]
+        deferred.extend(delayed)
+
+        for candidate in second:
+            ev = evidence_by_id.get(candidate.evidence_id)
+            key = ev.independence_key if ev else ""
+            independent = key not in base_keys.get(candidate.claim_id, set())
+            reason = "补充独立来源" if independent else "补充低覆盖或候选方向"
+            report.candidate_allocations[candidate.evidence_id] = (
+                f"{candidate.claim_id}: {reason}; 候选分数 {candidate.score:.2f}"
+            )
 
         candidates = selected
         report.candidate_pairs_deferred = len(deferred)
@@ -174,6 +258,13 @@ def match_evidence(
                 relation="mentions", confidence=None,
                 rationale="未启用模型判断", review_status="pending",
             ))
+        for cand in deferred:
+            relations.append(ClaimEvidence(
+                claim_id=cand.claim_id, evidence_id=cand.evidence_id,
+                relation="mentions", confidence=None,
+                rationale=f"未分析：候选对数超出预算（评分 {cand.score:.2f}）",
+                review_status="pending",
+            ))
         # 没启用模型 = 一条都没真判，全部标未分析。
         # 不填的话 per_claim_analyzed 会是空 dict，
         # 下游无法区分「没轮到」和「判了但没证据」。
@@ -183,7 +274,6 @@ def match_evidence(
             if skipped:
                 report.per_claim_deferred[c.claim_id] = skipped
             report.claims_without_analysis.append(c.claim_id)
-        return relations, report
         report.pending = len(relations)
         return relations, report
 
@@ -271,15 +361,13 @@ def match_evidence(
             continue
         by_evidence_key.setdefault(f"{r.claim_id}|{ev.independence_key}", set()).add(r.relation)
 
-    conflicted = {k.split("|", 1)[1] for k, rels in by_evidence_key.items()
-                  if "supports" in rels and "refutes" in rels}
+    conflicted = {
+        (k.split("|", 1)[0], k.split("|", 1)[1])
+        for k, rels in by_evidence_key.items()
+        if "supports" in rels and "refutes" in rels
+    }
     if conflicted:
         report.errors.append(f"检测到 {len(conflicted)} 个来源内部同时存在支持与反驳，已标记待复核")
-        for r in relations:
-            ev = by_evidence.get(r.evidence_id)
-            if ev and ev.independence_key in conflicted and r.review_status == "accepted":
-                r.review_status = "needs_review"
-                r.rationale = f"{r.rationale}（来源内部矛盾）".strip()
 
     # 统计。
     # relation_counts 只统计「模型真实判断过」的关系。

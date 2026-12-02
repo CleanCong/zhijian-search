@@ -45,6 +45,8 @@ app = FastAPI(
 
 API_PREFIX = "/api/v1"
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+# 音频目录：供应商的临时 URL 一律转存到这里，前端只认 /media/audio/{audio_id}
+AUDIO_ROOT = Path(__file__).parent.parent / "data" / "audio"
 
 
 @app.middleware("http")
@@ -89,3 +91,7 @@ def root():
 # 生产：前端打包产物挂同一端口，避免跨域与额外 nginx
 if FRONTEND_DIST.exists():
     app.mount("/app", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
+
+# 音频静态挂载。目录不存在就建 —— 否则第一次合成音频时会 404
+AUDIO_ROOT.mkdir(parents=True, exist_ok=True)
+app.mount("/media/audio", StaticFiles(directory=str(AUDIO_ROOT)), name="audio")

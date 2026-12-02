@@ -22,3 +22,6 @@ backend/_data/
 *.db
 *.db-wal
 *.db-shm
+
+# 音频文件（运行时生成，体积大不入库）
+data/audio/

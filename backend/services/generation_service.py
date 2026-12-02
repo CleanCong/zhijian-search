@@ -74,12 +74,16 @@ def retrieve_evidences(query: str, allow_llm: bool = True):
     if plan_obj is None or not getattr(plan_obj, "sub_queries", None):
         evidences, report = retrieve_multi(query, channels=("zhihu", "global"))
         if err:
-            report.errors.append(f"planner 降级：{err[:60]}")
+            # planner 完全失败 + 退回单查询，这是真降级
+            report.errors.append(f"planner 不可用，退回单查询检索：{err[:60]}")
         return evidences, report
 
     evidences, report = retrieve_by_plan(plan_obj)
     if err:
-        report.errors.append(f"planner: {err[:60]}")
+        # planner 的 LLM 失败但规则兜底成功 —— 计划可用，只是质量可能下降。
+        # 这进 notes 不进 errors：用户拿到的仍是完整的包，
+        # 不该因为 LLM 抖一次就把任务判成 partial_failed。
+        report.notes.append(f"查询计划由规则生成（LLM 未返回：{err[:40]}）")
     return evidences, report
 
 
@@ -118,8 +122,8 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         task_service.set_fields(
                             task_id,
                             message="命中缓存，跳过检索与知识构建",
-                            warnings=[f"复用已有知识包 {hit.package_id}"],
                         )
+                        task_service.add_note(task_id, f"复用已有知识包 {hit.package_id}")
                 if cache_hit:
                     stage_detail = {"cache_hit": True, "skipped": "复用已有知识包"}
                 else:
@@ -139,13 +143,24 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         "errors": ret_report.errors[:5],
                         "failed": bool(ret_report.errors),
                     }
-                    task_service.set_fields(
-                        task_id,
-                        warnings=[f"检索 {len(ret_report.queries)} 个查询"
-                                  f"×{len(ret_report.channels)} 渠道 → "
-                                  f"{len(evidences)} 条独立来源"
-                                  f"（原始 {ret_report.raw_total} 条，合并 {ret_report.merged}）"],
+                    # 结果摘要进 notes —— 这是正常信息，不是降级。
+                    # 只有渠道真的失败才进 warnings（那才影响任务状态）。
+                    summary = (
+                        f"检索 {len(ret_report.queries)} 个查询"
+                        f"×{len(ret_report.channels)} 渠道 → "
+                        f"{len(evidences)} 条独立来源"
+                        f"（原始 {ret_report.raw_total} 条，合并 {ret_report.merged}）"
                     )
+                    task_service.add_note(task_id, summary)
+                    for n in ret_report.notes:
+                        task_service.add_note(task_id, n)
+                    for n in ret_report.notes:
+                        task_service.add_note(task_id, n)
+                    if ret_report.errors:
+                        # 渠道失败是真降级 —— 用户可能因此少看到一部分来源
+                        task_service.add_warning(
+                            task_id, f"检索有渠道失败：{ret_report.errors[0][:60]}"
+                        )
 
             if stage == "extracting":
                 if cache_hit:
@@ -153,9 +168,10 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 elif mode == "real":
                     from knowledge import build_knowledge_package
                     pkg, build_report = build_knowledge_package(evidences, query, depth)
-                    # 知识包的质量提示进 notes，不进 warnings ——
-                    # 「N 条关系未采纳」是正常的复核结果，不是任务降级
-                    task_service.set_fields(task_id, notes=pkg.warnings[:8])
+                    # 知识包的质量提示进 notes —— 「N 条关系未采纳」是正常复核结果
+                    # 只取前 6 条 —— 逐条明细会挤掉检索摘要和 planner 说明，
+                    # 那些才是任务级的关键信息
+                    task_service.add_notes(task_id, pkg.warnings[:6])
                     stage_detail = {
                         "llm_calls": build_report.llm_calls,
                         "claims": build_report.claims_merged,
@@ -234,12 +250,12 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         "status": audio_rep.status,
                     }
                     if audio_rep.status != "completed":
-                        # 部分或全部失败：加 warning，任务会落成 partial_failed
-                        existing = task_service.get(task_id).warnings or []
-                        task_service.set_fields(
-                            task_id,
-                            warnings=[*existing, f"音频生成 {audio_rep.status}，部分帧无音频"][:8],
+                        # 部分/全部帧没音频 = 真降级，任务要落成 partial_failed
+                        task_service.add_warning(
+                            task_id, f"音频生成 {audio_rep.status}，部分帧无音频"
                         )
+                    else:
+                        task_service.add_note(task_id, "音频全部合成成功")
                     save_script(sc)          # 回填的 audio_url 要落库
                 else:
                     from services.tts_service import apply_audio

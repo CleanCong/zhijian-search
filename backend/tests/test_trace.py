@@ -90,3 +90,89 @@ def test_truncated_flag_survives():
     b = trace_repo.summary("t1")["budget"]
     assert b["truncated"] is True
     assert b["analyzed"] + b["deferred"] == b["relations"]
+
+
+# ---------------- 持久化失败不能污染任务状态 ----------------
+
+def test_persist_failure_goes_to_notes_not_warnings(tmp_path, monkeypatch):
+    """持久化失败是运维问题，不该让任务在业务上显示成 partial_failed。
+
+    更关键的是它会形成恶性循环：
+      持久化失败 → 加 warning → partial_failed → 下次还失败 → 再加一条
+    """
+    from services.task_service import TaskService
+    from storage.repositories import task_repo
+
+    def boom(*a, **kw):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(task_repo, "save", boom)
+
+    svc = TaskService()
+    t = svc.create("持久化失败测试", "beginner")
+    svc.add_note(t.task_id, "正常提示")
+    svc.complete(t.task_id, {})
+
+    got = svc.get(t.task_id)
+    assert got.status == "completed", "持久化失败不应把任务判成 partial_failed"
+    assert got.warnings == [], "持久化失败不该进 warnings"
+    assert any("持久化失败" in n for n in got.notes), "失败必须可见，不能静默"
+
+
+def test_notes_persist_and_reload(tmp_path, monkeypatch):
+    """notes 要真能落库并读回来 —— 之前表没这列，写一次失败一次。"""
+    from services.task_service import TaskService
+    from storage.repositories import task_repo
+
+    svc = TaskService()
+    t = svc.create("落库测试", "beginner")
+    svc.add_note(t.task_id, "检索摘要 X 条")
+    svc.complete(t.task_id, {})
+
+    row = task_repo.get(t.task_id)          # 返回 dict
+    assert row is not None
+    assert any("检索摘要" in n for n in row["notes"])
+    assert row["status"] == "completed"
+
+
+# ---------------- 持久化失败不能污染任务状态 ----------------
+
+def test_persist_failure_goes_to_notes_not_warnings(tmp_path, monkeypatch):
+    """持久化失败是运维问题，不该让任务在业务上显示成 partial_failed。
+
+    更关键的是它会形成恶性循环：
+      持久化失败 → 加 warning → partial_failed → 下次还失败 → 再加一条
+    """
+    from services.task_service import TaskService
+    from storage.repositories import task_repo
+
+    def boom(*a, **kw):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(task_repo, "save", boom)
+
+    svc = TaskService()
+    t = svc.create("持久化失败测试", "beginner")
+    svc.add_note(t.task_id, "正常提示")
+    svc.complete(t.task_id, {})
+
+    got = svc.get(t.task_id)
+    assert got.status == "completed", "持久化失败不应把任务判成 partial_failed"
+    assert got.warnings == [], "持久化失败不该进 warnings"
+    assert any("持久化失败" in n for n in got.notes), "失败必须可见，不能静默"
+
+
+def test_notes_persist_and_reload(tmp_path, monkeypatch):
+    """notes 要真能落库并读回来 —— 之前表没这列，写一次失败一次。"""
+    from services.task_service import TaskService
+    from storage.repositories import task_repo
+
+    svc = TaskService()
+    t = svc.create("落库测试", "beginner")
+    svc.add_note(t.task_id, "检索摘要 X 条")
+    svc.complete(t.task_id, {})
+
+    row = task_repo.get(t.task_id)          # 返回 dict
+    assert row is not None
+    assert any("检索摘要" in n for n in row["notes"])
+    assert row["status"] == "completed"

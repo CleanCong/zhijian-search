@@ -47,7 +47,10 @@ class RetrievalReport:
     merged: int = 0           # 被合并的重复来源数
     per_channel: dict[str, int] = field(default_factory=dict)
     budget_truncated: bool = False
+    # 真错误：渠道失败、全部失败 —— 会让用户拿不全结果
     errors: list[str] = field(default_factory=list)
+    # 降级说明：planner 走了规则兜底之类，结果仍然完整但质量可能下降
+    notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -60,6 +63,7 @@ class RetrievalReport:
             "per_channel": self.per_channel,
             "budget_truncated": self.budget_truncated,
             "errors": self.errors,
+            "notes": self.notes,
         }
 
 

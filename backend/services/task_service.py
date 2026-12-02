@@ -110,15 +110,23 @@ class TaskService:
         但**不能静默吞掉** —— 否则重启后任务消失，而日志里什么都没有。
 
         当前处理：
-            记一条 warning 到任务上，让 GET /generations/{id} 能看到
-            "持久化失败"。这样问题至少是可见的，不是无声的。
+            记一条 **notes** 到任务上（不是 warnings），让 GET /generations/{id}
+            能看到「持久化失败」，同时不改变任务的业务状态。
+
+        为什么不进 warnings：持久化失败是运维问题，不该让任务在业务上
+        显示成 partial_failed。更关键的是会形成恶性循环 ——
+        持久化失败 → warning → partial_failed → 下次还失败 → 再加一条。
         """
         try:
             task_repo.save(task)
         except Exception as exc:                           # noqa: BLE001
+            # 记到 notes 而不是 warnings —— 持久化失败是运维问题，
+            # 不该让任务在业务上显示成 partial_failed。
+            # 更关键的是：放 warnings 会造成恶性循环
+            # （持久化失败 → warning → partial_failed → 下次还失败 → 再加一条）。
             msg = f"状态持久化失败（{type(exc).__name__}），重启后该任务可能丢失"
-            if msg not in task.warnings:
-                task.warnings.append(msg)
+            if msg not in task.notes:
+                task.notes.append(msg)
             logger.error("task %s 持久化失败: %s", task.task_id, exc)
 
     def create(self, query: str, depth: str) -> Task:
@@ -252,6 +260,54 @@ class TaskService:
                     setattr(task, k, v)
             task.updated_at = _now()
             self._persist(task)
+
+    # ---------- 两个统一入口 ----------
+    #
+    # 用方法而不是直接 set_fields(warnings=...) 的原因：
+    # 已经踩过两次同类错误 —— 把正常业务信息写进 warnings，
+    # 导致所有阶段都成功的任务被标成 partial_failed。
+    #
+    #   第一次：「N 条关系未采纳」（知识构建的复核结果）
+    #   第二次：「检索 3 个查询×2 渠道 → 29 条来源」（检索摘要）
+    #
+    # 语义分界只有一条：**这件事会让用户拿不到完整结果吗？**
+    #   会   → add_warning（任务落成 partial_failed）
+    #   不会 → add_note（只是信息）
+
+    def add_note(self, task_id: str, message: str, *, limit: int = 24) -> None:
+        """记录**不影响任务状态**的信息。
+
+        用于：检索结果摘要、缓存命中、关系待复核、音频全部成功等。
+        """
+        if not message:
+            return
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None or message in task.notes:
+                return
+            task.notes = [*task.notes, message][-limit:]
+            task.updated_at = _now()
+            self._persist(task)
+
+    def add_warning(self, task_id: str, message: str, *, limit: int = 8) -> None:
+        """记录**影响任务状态**的降级原因。
+
+        用于：检索渠道失败、音频部分/全部失败、真实阶段异常。
+        写了这个，任务收尾时会落成 partial_failed。
+        """
+        if not message:
+            return
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None or message in task.warnings:
+                return
+            task.warnings = [*task.warnings, message][-limit:]
+            task.updated_at = _now()
+            self._persist(task)
+
+    def add_notes(self, task_id: str, messages: list[str], *, limit: int = 24) -> None:
+        for m in messages or []:
+            self.add_note(task_id, m, limit=limit)
 
     def is_cancelled(self, task_id: str) -> bool:
         with self._lock:

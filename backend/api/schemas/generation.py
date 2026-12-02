@@ -41,6 +41,9 @@ class GenerationResultData(BaseModel):
     depth: str
     status: str
     warnings: list[str] = Field(default_factory=list)
+    # 不影响任务状态的提示（检索摘要、知识质量提示）。
+    # 与 warnings 分开：warnings 里的内容会让任务变成 partial_failed。
+    notes: list[str] = Field(default_factory=list)
 
     package: KnowledgePackage | None = None
     script: Script | None = None
@@ -67,6 +70,7 @@ class GenerationTaskData(BaseModel):
     depth: str | None = None
     stages: list[StageInfo] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
     error: dict | None = None
     package_id: str | None = None
     script_id: str | None = None

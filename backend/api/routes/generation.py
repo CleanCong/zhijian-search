@@ -78,6 +78,7 @@ def get_result(task_id: str, request: Request) -> GenerationResultResponse:
             depth=task.depth,
             status=task.status,
             warnings=task.warnings,
+            notes=task.notes,
             package=pkg,
             script=script,
             trace=[StageInfo(**st) for st in task.stages],

@@ -9,12 +9,12 @@
 ## 当前状态
 
 ```
-阶段    阶段二 · ABC 联调（M1 未通过，2 项待整改）
-测试    418 passed
+阶段    阶段二 · M1 已验收，待启动 M2
+测试    426 passed
 Schema  v1.0 冻结
 ```
 
-详见 [`docs/team/阶段二/M1-评审报告.md`](docs/team/阶段二/M1-评审报告.md)。
+详见 [`docs/team/阶段二/M1-验收归档.md`](docs/team/阶段二/M1-验收归档.md)。
 
 ---
 

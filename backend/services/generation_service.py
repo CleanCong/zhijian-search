@@ -112,8 +112,10 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 return
 
             # 产出数据：Mock 阶段在对应阶段生成
-            if stage == "retrieving" and mode == "real":
-                # 先查缓存：同一个问题 + 同样的检索参数和版本，不必重跑
+            # 查缓存对所有模式生效：缓存是任务级的，与检索通道无关。
+            # 之前只在 real 模式查，导致 mock 模式下永远不命中，
+            # 缓存语义无法在测试里验证。
+            if stage == "retrieving":
                 hit = lookup_package(query)
                 if hit.hit and hit.package_id:
                     cached_pkg = get_package(hit.package_id)
@@ -126,6 +128,8 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         task_service.add_note(task_id, f"复用已有知识包 {hit.package_id}")
                 if cache_hit:
                     stage_detail = {"cache_hit": True, "skipped": "复用已有知识包"}
+                elif mode == "mock":
+                    pass          # mock 模式不检索，包在 building_knowledge 阶段生成
                 else:
                     evidences, ret_report = retrieve_evidences(query)
                     stage_detail = {
@@ -202,16 +206,6 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                             "分析统计见原始任务"
                         )
 
-                    # 缓存命中时没有新的分析统计。必须标出来 ——
-                    # 否则前端看到缺 analyzed 会显示「分析状态不可用」，
-                    # 但实际是复用了一份早就分析好的包，不是拿不到。
-                    if cache_hit:
-                        stage_detail["cache_reused"] = True
-                        stage_detail["note"] = (
-                            "复用缓存的知识包，本次未重新分析；"
-                            "分析统计见原始任务"
-                        )
-
                     # 预算字段来自构建报告，这是「为什么这条没证据」的答案
                     if build_report is not None:
                         stage_detail.update({
@@ -233,8 +227,9 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         })
                 if not cache_hit:
                     save_package(pkg)
-                    if mode == "real":
-                        store_package(query, pkg.package_id)
+                    # 写缓存对所有模式生效 —— 之前只在 real 模式写，
+                    # 导致 mock 模式下缓存永远不命中，两套行为不一致。
+                    store_package(query, pkg.package_id)
                 task_service.set_fields(task_id, package_id=pkg.package_id)
             if stage == "generating_script":
                 pkg_id = task_service.get(task_id).package_id

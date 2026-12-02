@@ -1,4 +1,4 @@
-# 知鉴 Search 后端守护单元（任务 A3 · 崩了自动重启）
+# Vibe 科普大赏 后端守护单元（崩了自动重启）
 #
 # 安装：
 #   sudo cp deploy/zhijian.service /etc/systemd/system/
@@ -6,9 +6,10 @@
 #   sudo systemctl daemon-reload && sudo systemctl enable --now zhijian
 #
 # 密钥走 EnvironmentFile（权限 600，不进 git）。
+# 详细部署步骤见 deploy/README.md
 
 [Unit]
-Description=ZhijianSearch backend (FastAPI/uvicorn)
+Description=Vibe Science backend (FastAPI/uvicorn)
 After=network-online.target
 Wants=network-online.target
 

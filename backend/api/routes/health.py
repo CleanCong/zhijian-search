@@ -14,6 +14,12 @@ router = APIRouter(tags=["health"])
 VERSION = "1.0.0"
 
 
+def _frontend_mounted() -> bool:
+    from pathlib import Path
+    dist = Path(__file__).parent.parent.parent / "frontend" / "dist"
+    return (dist / "index.html").exists()
+
+
 @router.get("/health", response_model=HealthResponse)
 def health(request: Request) -> HealthResponse:
     return HealthResponse(
@@ -30,6 +36,9 @@ def health(request: Request) -> HealthResponse:
                 "packages": True,
                 "dialogue": False,     # M2 才有
                 "tts": False,          # 等 B 接
+                # 前端是否已构建并挂载。B 用它判断 /app 能不能开
+                "frontend": _frontend_mounted(),
+                "audio": True,         # /media/audio 已挂载
             },
         ),
         request_id=getattr(request.state, "request_id", ""),

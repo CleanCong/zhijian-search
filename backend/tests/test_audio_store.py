@@ -38,7 +38,11 @@ def test_store_bytes(store):
 
 
 def test_url_has_extension(store):
-    """URL 必须带扩展名 —— 不带的话 Content-Type 推断不出来，Range 也会失效。"""
+    """URL 必须带扩展名 —— 影响 Content-Type，不影响 Range。
+
+    隔离测试过：无扩展名的文件同样返回 206，Range 是 StaticFiles 内置能力。
+    但无扩展名时 MIME 是 application/octet-stream，浏览器可能不播。
+    """
     r = store.store(audio(), text="你好", voice="v1")
     assert r.audio_url.count(".") == 1
     assert r.audio_url.split(".")[-1] == "mp3"

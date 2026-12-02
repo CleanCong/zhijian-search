@@ -31,8 +31,8 @@ from typing import Protocol
 # 音频根目录（main.py 会挂到 /media/audio）
 AUDIO_ROOT = Path(__file__).parent.parent.parent / "data" / "audio"
 
-MAX_AUDIO_BYTES = 5 * 1024 * 1024      # 5 MB
-DOWNLOAD_TIMEOUT_S = 30
+MAX_AUDIO_BYTES = 5 * 1024 * 1024      # 5 MB，超出拒绝不截断
+DEFAULT_DOWNLOAD_TIMEOUT_S = 30        # 从供应商临时 URL 拉取的超时，可配置
 
 
 class AudioStoreError(Exception):
@@ -71,17 +71,43 @@ class StoredAudio:
 
 
 class AudioStorage(Protocol):
-    def store(self, audio: SynthesizedAudio, *, text: str = "", voice: str = "") -> StoredAudio: ...
+    def store(self, audio: SynthesizedAudio, *, text: str = "", voice: str = "",
+              model: str = "", speed: float | None = None,
+              sample_rate: int | None = None) -> StoredAudio: ...
     def get_url(self, audio_id: str, fmt: str = "mp3") -> str: ...
     def exists(self, audio_id: str) -> bool: ...
 
 
-def make_audio_id(text: str, voice: str, fmt: str) -> str:
-    """内容哈希。和 B 的 tts_cache_key 用同一规则，保证两边算出来一致。
+def make_audio_id(
+    text: str,
+    voice: str,
+    fmt: str,
+    *,
+    provider: str = "",
+    model: str = "",
+    speed: float | None = None,
+    sample_rate: int | None = None,
+) -> str:
+    """内容哈希。**所有影响音频内容的参数都要进来。**
 
-    同样的文本 + 音色 + 格式 → 永远同一个 ID → 只存一份。
+    只哈希 text|voice|fmt 是不够的：
+        同一句话、「同一音色」，换供应商或换模型版本，
+        合成出来是两段不同的音频，却会撞成同一个 ID。
+        结果就是新音频被当成旧缓存，用户听到的是别人的声音。
+
+    所以默认把 provider / model / speed / sample_rate 一起算进去。
+    这些参数不影响存储路径，只影响「这是不是同一段音频」。
+
+    注意：**不要指望和 B 的 tts_cache_key 算出同一个值**。
+    B 不知道 provider 和 model，C 也不该依赖 B 的缓存键。
+    B 应该直接用 C 返回的 audio_url，而不是自己拼。
     """
-    raw = f"{text}|{voice}|{fmt}"
+    parts = [provider, model, text, voice, fmt]
+    if speed is not None:
+        parts.append(f"speed={speed}")
+    if sample_rate is not None:
+        parts.append(f"sr={sample_rate}")
+    raw = "|".join(parts)
     return "tts_" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -91,17 +117,40 @@ class LocalAudioStorage:
     URL 由这里生成，调用方（包括 B）**不要自己拼路径**。
     """
 
-    def __init__(self, root: Path | None = None, url_prefix: str = "/media/audio") -> None:
+    def __init__(
+        self,
+        root: Path | None = None,
+        url_prefix: str = "/media/audio",
+        download_timeout_s: int = DEFAULT_DOWNLOAD_TIMEOUT_S,
+        max_bytes: int = MAX_AUDIO_BYTES,
+    ) -> None:
         self.root = root or AUDIO_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
         self.url_prefix = url_prefix.rstrip("/")
+        self.download_timeout_s = download_timeout_s
+        self.max_bytes = max_bytes
 
     # ---------- 对外 ----------
 
-    def store(self, audio: SynthesizedAudio, *, text: str = "", voice: str = "") -> StoredAudio:
+    def store(
+        self,
+        audio: SynthesizedAudio,
+        *,
+        text: str = "",
+        voice: str = "",
+        model: str = "",
+        speed: float | None = None,
+        sample_rate: int | None = None,
+    ) -> StoredAudio:
         audio.validate()
 
-        audio_id = make_audio_id(text, voice, audio.audio_format)
+        # provider 从 audio 里取（B 的 adapter 填的），
+        # model/speed/sample_rate 由调用方传 —— 它们决定"是不是同一段音频"
+        audio_id = make_audio_id(
+            text, voice, audio.audio_format,
+            provider=audio.provider, model=model,
+            speed=speed, sample_rate=sample_rate,
+        )
         target = self.root / f"{audio_id}.{audio.audio_format}"
 
         # 幂等：已存在就直接复用，不重复下载/写入
@@ -116,7 +165,7 @@ class LocalAudioStorage:
         data = audio.audio_bytes if audio.audio_bytes else self._download(audio.source_url)
         if not data:
             raise AudioStoreError(f"音频内容为空（provider={audio.provider}）")
-        if len(data) > MAX_AUDIO_BYTES:
+        if len(data) > self.max_bytes:
             raise AudioStoreError(
                 f"音频 {len(data)/1024/1024:.1f} MB 超过上限 5 MB，拒绝存储"
             )
@@ -140,8 +189,18 @@ class LocalAudioStorage:
     def get_url(self, audio_id: str, fmt: str = "mp3") -> str:
         """生成可访问 URL。
 
-        **必须带扩展名** —— StaticFiles 按扩展名推断 Content-Type，
-        不带的话浏览器拿到的是 application/octet-stream，Range 也不生效。
+        **必须带扩展名，但理由不是 Range。**
+
+        隔离测试（2026-12-02）：无扩展名的文件同样返回 206 Partial Content，
+        Range 是 StaticFiles 的内置能力，和扩展名无关。
+
+        扩展名真正影响的是 Content-Type：
+            无扩展名 → application/octet-stream（浏览器可能不播，当下载处理）
+            有 .mp3   → audio/mpeg（可直接播）
+
+        另一个必须对齐的点：**URL 里的名字要和磁盘上的文件名一致**。
+        第一版存成 {id}.mp3 却访问 {id}，结果 404 兜底返回 JSON ——
+        那才是"看起来 200 其实是错误"的根源。
         """
         return f"{self.url_prefix}/{audio_id}.{fmt}"
 
@@ -168,8 +227,8 @@ class LocalAudioStorage:
         if not url:
             return None
         try:
-            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S) as resp:
-                return resp.read(MAX_AUDIO_BYTES + 1)   # 多读 1 字节用于判断超限
+            with urllib.request.urlopen(url, timeout=self.download_timeout_s) as resp:
+                return resp.read(self.max_bytes + 1)   # 多读 1 字节用于判断超限
         except Exception as exc:                        # noqa: BLE001
             raise AudioStoreError(f"从供应商 URL 下载失败：{type(exc).__name__} {exc}") from exc
 

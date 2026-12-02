@@ -458,7 +458,7 @@ main
 | 候选召回 | `backend/evidence/candidate_retriever.py` | `test_matcher.py` |
 | 关系判断 | `backend/evidence/relation_classifier.py` | 同上（mock） |
 | 匹配编排 | `backend/evidence/evidence_matcher.py` | 同上 |
-| 旧版检索链路 | `backend/pipeline.py` 等 8 个文件 | 已在线上运行 |
+| 旧版检索链路 | 已归档至 `archive/旧后端管线/` | 当前代码不引用，勿重新接入 |
 
 **当前测试基线：114 passed**（`cd backend && python -m pytest tests -q`）
 
@@ -469,9 +469,9 @@ main
 | `claim_extractor` | A | 从 Evidence 自动抽 Claim |
 | `knowledge_builder` 等 | A | 组装 KnowledgePackage |
 | `script_generator` 等 | B | 生成 Script |
-| 前端播放器 | B | 现有 `prototype/` 是旧版搜索界面 |
+| 前端播放器 | B | 现有 `archive/知鉴Search-原型/prototype/` 是旧版搜索界面 |
 | `api/` `storage/` `services/` | C | 全新 |
-| `frontend/`（React + Vite + TS） | B | 全新，从零搭建；`prototype/` 仅作样式参考 |
+| `frontend/`（React + Vite + TS） | B | 全新，从零搭建；`archive/知鉴Search-原型/prototype/` 仅作样式参考 |
 
 ### 前端技术路线的最终结论（变更过两次，以此为准）
 
@@ -481,7 +481,7 @@ main
 | 11-29 上午 | 改用原生 JS | 顾虑 9–10 天重写风险 |
 | **11-29 下午（最终）** | **React + Vite + TypeScript** | 功能清单已确定（播放器/三档/来源/术语/追问/关联），单文件撑不住；TS 能在编译期暴露契约不一致 |
 
-**采用渐进式重写**：`prototype/` 保留作样式参考，不继续加新功能，也不与 React 混合开发。
+**采用渐进式重写**：`archive/知鉴Search-原型/prototype/` 保留作样式参考，不继续加新功能，也不与 React 混合开发。
 
 **三条附加约束**（不加会返工）：
 

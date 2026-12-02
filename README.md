@@ -1,3 +1,8 @@
+> ⚠️ **本文档描述的是「知鉴 Search」阶段（已结束）。**
+> 当前产品是「Vibe 科普大赏」，正式文档见 [`docs/team/`](docs/team/README.md)。
+> 下面提到的 `prototype/`、`tasks/`、`output/` 已归档到 [`archive/`](archive/README.md)，
+> 「五阶段流程」也已被新的知识构建链路取代。
+
 # 知鉴 Search
 
 > 把知乎上各说各话的二十篇经验，压成一张能下决定的卡片。
@@ -50,11 +55,11 @@
 ```bash
 # 1. 起后端
 cd backend
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn main:app --reload --port 8000
 
-# 2. 打开界面
-# 浏览器打开 prototype/index.html
+# 2. 打开前端（另开终端）
+cd frontend && npm install && npm run dev
 ```
 
 **不需要任何 API Key 也能跑**：后端连不上时前端自动退回本地演示数据，
@@ -73,13 +78,16 @@ cp backend/.env.example backend/.env  # 填入 DEEPSEEK_API_KEY
 ## 目录结构
 
 ```
-backend/      引擎：FastAPI + 五阶段流程 + 过滤引擎 + 归并
-prototype/    界面：单页前端（可独立打开）
-data/         真实数据样本与诊断报告
-docs/         需求文档、开发计划、备选功能清单
-tasks/        团队任务清单
-output/       需求文档成品
+backend/      后端：接口 / 编排 / 检索 / 知识构建 / 持久化
+frontend/     前端：React + Vite + TypeScript
+data/         真实数据样本（raw/day1 · mock · samples）
+docs/         团队文档（team/）与历史设计（design/）
+deploy/       部署配置
+progress/     各成员的交付记录
+archive/      历史归档（旧方案产物，不参与当前产品）
 ```
+
+> 旧方案的文件已归档，目录说明见 [`archive/README.md`](archive/README.md)。
 
 ## 技术实现
 

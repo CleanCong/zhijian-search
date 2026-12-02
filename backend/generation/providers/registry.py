@@ -22,13 +22,28 @@ from generation.providers.config import ProviderConfig
 # name -> 工厂函数（接收 config，返回 provider 实例）
 _REGISTRY: dict[str, Callable[[ProviderConfig], TTSProvider]] = {}
 
+# name -> 该供应商必需的配置字段。
+# 空元组表示不需要凭证（比如 mock），get_provider 跳过 validate。
+_REQUIREMENTS: dict[str, tuple[str, ...]] = {}
+
 # 当前激活的供应商名。空字符串表示未配置。
 _active: str = ""
 
 
-def register(name: str, factory: Callable[[ProviderConfig], TTSProvider]) -> None:
-    """注册一家供应商。重复注册会覆盖（便于测试替换）。"""
+def register(
+    name: str,
+    factory: Callable[[ProviderConfig], TTSProvider],
+    *,
+    requires_credentials: bool = True,
+) -> None:
+    """注册一家供应商。
+
+    Args:
+        requires_credentials: 是否要求 api_key / endpoint。
+            mock 这类本地供应商传 False，否则本地开发必须先配一堆假变量。
+    """
     _REGISTRY[name] = factory
+    _REQUIREMENTS[name] = ("api_key", "endpoint") if requires_credentials else ()
 
 
 def available() -> list[str]:
@@ -71,7 +86,8 @@ def get_provider(config: ProviderConfig | None = None) -> TTSProvider:
         )
 
     cfg.name = name
-    cfg.validate()                       # 缺 key / endpoint 会在这里报
+    if _REQUIREMENTS.get(name, ("api_key", "endpoint")):
+        cfg.validate()                   # 缺 key / endpoint 会在这里报
     return _REGISTRY[name](cfg)
 
 
@@ -79,4 +95,5 @@ def reset() -> None:
     """测试用：清空注册表和激活状态。"""
     global _active
     _REGISTRY.clear()
+    _REQUIREMENTS.clear()
     _active = ""

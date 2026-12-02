@@ -58,5 +58,9 @@ class MockProvider:
 
 
 def build(config) -> MockProvider:
-    """注册用的工厂函数。"""
+    """注册用的工厂函数。
+
+    注册时传 `requires_credentials=False` —— mock 不需要 key，
+    否则本地开发和测试都得先配一堆假环境变量。
+    """
     return MockProvider(config)

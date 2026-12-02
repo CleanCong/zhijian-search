@@ -16,11 +16,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-os.environ["MOCK_DELAY_SCALE"] = "0"
 os.environ["VIBE_DB_PATH"] = str(Path(__file__).parent / "_tmp_audio.db")
-# 音频目录也指向临时位置，保证 storage 写入和 /media/audio 挂载是同一个目录
-_AUDIO_TMP = Path(__file__).parent / "_tmp_audio"
-os.environ["VIBE_AUDIO_DIR"] = str(_AUDIO_TMP)
+
+# 音频目录由 conftest.py 统一设置（VIBE_AUDIO_DIR），这里直接用
+from storage.audio_store import AUDIO_ROOT as _AUDIO_TMP  # noqa: E402
 
 from fastapi.testclient import TestClient  # noqa: E402
 

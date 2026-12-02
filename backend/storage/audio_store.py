@@ -22,14 +22,21 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-# 音频根目录（main.py 会挂到 /media/audio）
-AUDIO_ROOT = Path(__file__).parent.parent.parent / "data" / "audio"
+# 音频根目录。**唯一来源** —— main.py 的静态挂载也用它，
+# 否则存储写入和 HTTP 访问会指向不同目录（测试时踩过）。
+#
+# VIBE_AUDIO_DIR 用于测试和特殊部署，生产不设则用 data/audio。
+AUDIO_ROOT = Path(
+    os.environ.get("VIBE_AUDIO_DIR")
+    or (Path(__file__).parent.parent.parent / "data" / "audio")
+)
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024      # 5 MB，超出拒绝不截断
 DEFAULT_DOWNLOAD_TIMEOUT_S = 30        # 从供应商临时 URL 拉取的超时，可配置

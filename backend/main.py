@@ -48,10 +48,8 @@ app = FastAPI(
 API_PREFIX = "/api/v1"
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 # 音频目录：供应商的临时 URL 一律转存到这里，前端只认 /media/audio/{audio_id}
-# 音频目录支持环境变量覆盖 —— 测试用它指向临时目录，
-# 否则存储和静态挂载会对不上（存 tmp，挂 data/audio）。
-AUDIO_ROOT = Path(os.environ.get("VIBE_AUDIO_DIR")
-                  or Path(__file__).parent.parent / "data" / "audio")
+# 音频目录从 audio_store 取 —— 保证「写入」和「HTTP 访问」是同一个目录
+from storage.audio_store import AUDIO_ROOT
 
 
 @app.middleware("http")

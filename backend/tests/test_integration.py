@@ -529,3 +529,74 @@ def test_allow_llm_false_marks_all_unanalyzed(monkeypatch):
     rels, rep = match_evidence(claims, evidences, allow_llm=False)
     assert rep.per_claim_analyzed == {"c1": 0}
     assert rep.claims_without_analysis == ["c1"]
+
+
+# ---------------- Q1-b：未入选 vs 尚未分析，语义必须分开 ----------------
+
+def test_not_selected_only_counts_capped_claims(monkeypatch):
+    """not_selected_claim_ids 只记「因 12 条上限主动未入选」的。
+
+    没有召回候选的 Claim 属于「尚未分析」，进 claims_without_analysis。
+    两者混在一起，前端会把「压根没找到材料」显示成「未纳入本轮」，
+    用户以为是系统主动选的 —— 实际是没搜到。
+    """
+    # 20 条 Claim，但只有前 5 条和材料相关（能召回候选）
+    claims = []
+    for i in range(20):
+        if i < 5:
+            text = f"机翼压力差产生升力第{i}种说法，和材料高度相关"
+        else:
+            text = f"完全无关的话题第{i}号，讲的是做饭和旅游"
+        claims.append(Claim(claim_id=f"c{i}", claim_text=text, origin_evidence_ids=["ev_000"]))
+
+    evidences = [ev(i, "机翼压力差产生升力，这是航空原理的核心") for i in range(10)]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8)
+
+    # 两类必须互斥 —— 这是本用例的核心断言。
+    # 不断言「一定有没有候选的 Claim」：retriever 有长度加成，
+    # 不相关的文本也可能召回候选，这是检索层的行为不是本用例要测的。
+    assert not (set(rep.not_selected_claim_ids) & set(rep.claims_without_analysis))
+
+    # 未入选的必须都带原因
+    for cid in rep.not_selected_claim_ids:
+        assert rep.not_selected_reasons.get(cid), f"{cid} 未入选却没给原因"
+
+
+def test_not_selected_reasons_present(monkeypatch):
+    """未入选的必须带原因 —— 只给 ID 答不出「为什么没分析」。"""
+    claims = [Claim(claim_id=f"c{i}",
+                    claim_text=f"机翼压力差产生升力第{i}种说法，和材料高度相关",
+                    origin_evidence_ids=["ev_000"]) for i in range(20)]
+    evidences = [ev(i, "机翼压力差产生升力，这是航空原理的核心") for i in range(10)]
+
+    patch_relations(monkeypatch, {})
+    rels, rep = match_evidence(claims, evidences, top_n=8)
+
+    for cid in rep.not_selected_claim_ids:
+        assert cid in rep.not_selected_reasons
+        assert rep.not_selected_reasons[cid]
+
+
+def test_each_claim_in_exactly_one_bucket(monkeypatch):
+    """每条 Claim 只能落在一种状态里，不能既未入选又没分析。"""
+    claims = [Claim(claim_id=f"c{i}",
+                    claim_text=f"机翼压力差产生升力第{i}种说法，和材料相关",
+                    origin_evidence_ids=["ev_000"]) for i in range(20)]
+    evidences = [ev(i, "机翼压力差产生升力") for i in range(10)]
+
+    patch_relations(monkeypatch, {})
+    _, rep = match_evidence(claims, evidences, top_n=8)
+
+    all_ids = {f"c{i}" for i in range(20)}
+    buckets = [
+        set(rep.not_selected_claim_ids),
+        set(rep.claims_without_analysis),
+        {cid for cid, n in rep.per_claim_analyzed.items() if n > 0},
+    ]
+    # 两两不交
+    assert not (buckets[0] & buckets[1])
+    assert not (buckets[0] & buckets[2])
+    # 合起来覆盖全部
+    assert set().union(*buckets) == all_ids

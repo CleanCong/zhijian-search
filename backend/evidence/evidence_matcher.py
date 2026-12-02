@@ -159,8 +159,6 @@ class MatchReport:
             "candidate_pairs_deferred": self.candidate_pairs_deferred,
             "budget_truncated": self.budget_truncated,
             "errors": self.errors,
-            "not_selected_claim_ids": self.not_selected_claim_ids,
-            "not_selected_reasons": self.not_selected_reasons,
             "candidate_allocations": self.candidate_allocations,
         }
 
@@ -208,11 +206,17 @@ def match_evidence(
     for claim in claims:
         if claim.claim_id not in deep_ids:
             if claim.claim_id in by_claim:
-                reason = "Claim 选择上限为 12，按主题/类型轮转后未入选"
+                # 有候选，但没被 12 条上限选中 —— 这是「主动未入选」
+                report.not_selected_claim_ids.append(claim.claim_id)
+                report.not_selected_reasons[claim.claim_id] = (
+                    "Claim 选择上限为 12，按主题/类型轮转后未入选"
+                )
             else:
-                reason = "没有召回候选材料，未进入关系分析"
-            report.not_selected_claim_ids.append(claim.claim_id)
-            report.not_selected_reasons[claim.claim_id] = reason
+                # 压根没召回候选 —— 这是「尚未分析」，不是主动排除。
+                # 两者混进同一字段，前端会把它显示成「未纳入本轮」，
+                # 用户以为是系统主动选择的，实际是压根没找到材料。
+                report.claims_without_analysis.append(claim.claim_id)
+                report.not_selected_reasons[claim.claim_id] = "没有召回候选材料"
 
     deferred: list[Candidate] = [
         candidate
@@ -405,7 +409,17 @@ def match_evidence(
         else:
             evidence = evidence_by_id.get(candidate.evidence_id)
             hint = _direction_hint(evidence.content if evidence else "")
-            if hint != "unknown_wording" and hint not in selected_directions.get(candidate.claim_id, set()):
+            # hint 是措辞类型（counterevidence_wording / affirmative_wording），
+            # selected_directions 存的是关系（supports / refutes）。
+            # 直接比较永远不等，会把「已覆盖」误判成「未覆盖」。
+            target_direction = {
+                "counterevidence_wording": "refutes",
+                "affirmative_wording": "supports",
+            }.get(hint)
+            if (
+                target_direction
+                and target_direction not in selected_directions.get(candidate.claim_id, set())
+            ):
                 reason = "候选可补充尚未覆盖的方向，但预算已用尽"
             else:
                 reason = "候选因关系分析预算已用尽而递延"
@@ -450,7 +464,12 @@ def match_evidence(
             skipped = sum(1 for d in deferred if d.claim_id == c.claim_id)
             if skipped:
                 report.per_claim_deferred[c.claim_id] = skipped
-            report.claims_without_analysis.append(c.claim_id)
+            # 未入选的 Claim 已经在 not_selected_claim_ids 里，
+            # 不能再进 claims_without_analysis —— 两个字段语义不同：
+            #   未入选 = 有候选但被 12 条上限排除（主动选择）
+            #   尚未分析 = 压根没候选，或入选了一条都没轮到（被动结果）
+            if c.claim_id not in report.not_selected_claim_ids:
+                report.claims_without_analysis.append(c.claim_id)
         report.pending = len(relations)
         return relations, report
 
@@ -478,7 +497,7 @@ def match_evidence(
         report.per_claim_analyzed[c.claim_id] = analyzed
         if skipped:
             report.per_claim_deferred[c.claim_id] = skipped
-        if analyzed == 0:
+        if analyzed == 0 and c.claim_id not in report.not_selected_claim_ids:
             report.claims_without_analysis.append(c.claim_id)
 
     seen: set[tuple[str, str]] = set()

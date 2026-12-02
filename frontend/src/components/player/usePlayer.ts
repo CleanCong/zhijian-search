@@ -1,18 +1,34 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import scriptData from '../../mock/script.json'
 import type { Depth, Scene } from '../../types/ui'
 import { normalizeScriptMap } from '../../types/ui'
+import {
+  canSyncAudio,
+  elapsedFromAudio,
+  isSeekInScene,
+  sceneAudioSeconds,
+} from './audioSync'
 
 const scripts = normalizeScriptMap(scriptData)
 
 /**
  * 播放器状态：时间轴完全以后端给的毫秒数为准，
  * 帧判定只读场景的 start_ms / end_ms，前端不自己推算分段。
+ *
+ * 有音频的帧：以真实 audio.currentTime 为同步基准，计时器停摆；
+ * 无音频的帧：维持原计时器，界面照常可播。
  */
 export function usePlayer(initialDepth: Depth = 'beginner') {
   const [depth, setDepth] = useState<Depth>(initialDepth)
   const [playing, setPlaying] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
+  const [audioFailed, setAudioFailed] = useState(false)
+  const [seekRequest, setSeekRequest] = useState<{ ms: number; token: number } | null>(null)
+
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const elapsedRef = useRef(elapsedMs)
+  const seekTokenRef = useRef(0)
+  elapsedRef.current = elapsedMs
 
   const script = scripts[depth]
   const scenes: Scene[] = script.scenes
@@ -26,11 +42,13 @@ export function usePlayer(initialDepth: Depth = 'beginner') {
   }, [scenes, elapsedMs])
 
   const currentScene = scenes[currentIndex]
+  const useAudioClock = canSyncAudio(currentScene) && !audioFailed
 
+  // 无音频帧：沿用计时器。起点只在播放开始/切帧时读取，不随进度重建。
   useEffect(() => {
-    if (!playing) return
+    if (!playing || useAudioClock) return
 
-    const startedAt = performance.now() - elapsedMs
+    const startedAt = performance.now() - elapsedRef.current
     const timer = window.setInterval(() => {
       const next = performance.now() - startedAt
       if (next >= totalDurationMs) {
@@ -42,24 +60,99 @@ export function usePlayer(initialDepth: Depth = 'beginner') {
     }, 50)
 
     return () => window.clearInterval(timer)
-    // elapsedMs 只在开始播放时作为起点读取，播放中不应重建计时器
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, totalDurationMs])
+  }, [playing, useAudioClock, totalDurationMs])
+
+  // 有音频帧：真实音频进度驱动全局位置，字幕与时间轴跟着它走。
+  useEffect(() => {
+    if (!playing || !useAudioClock) return
+
+    let frame = 0
+    const tick = () => {
+      const audio = audioRef.current
+      if (audio) {
+        const next = elapsedFromAudio(currentScene, audio.currentTime)
+        setElapsedMs(next)
+        if (next >= totalDurationMs) setPlaying(false)
+      }
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [playing, useAudioClock, currentScene, totalDurationMs])
+
+  // 播放/暂停与切帧：src 变化时重新触发 play，否则浏览器会停在新帧开头。
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (playing && useAudioClock) {
+      void audio.play().catch(() => setAudioFailed(true))
+    } else {
+      audio.pause()
+    }
+  }, [playing, useAudioClock, currentScene?.audio_url])
+
+  // 换帧或换深度时清除旧的失败记录，给新音频一次机会。
+  useEffect(() => {
+    setAudioFailed(false)
+  }, [currentScene?.scene_id, depth])
+
+  // 切帧后把音频定位到「全局位置 - 本帧起点」，不是全局位置本身。
+  useEffect(() => {
+    if (!useAudioClock) return
+    const audio = audioRef.current
+    if (!audio) return
+    const target = sceneAudioSeconds(elapsedRef.current, currentScene)
+    if (Math.abs(audio.currentTime - target) > 0.05) audio.currentTime = target
+  }, [currentScene?.scene_id, currentScene?.audio_url, useAudioClock])
+
+  // 用户主动跳转：只处理落在当前帧内的情况，跨帧由上面的切帧逻辑接管。
+  useEffect(() => {
+    if (!seekRequest) return
+    const audio = audioRef.current
+    if (audio && useAudioClock && isSeekInScene(seekRequest.ms, currentScene)) {
+      audio.currentTime = sceneAudioSeconds(seekRequest.ms, currentScene)
+    }
+    setSeekRequest(null)
+  }, [seekRequest, useAudioClock, currentScene])
+
+  const requestSeek = (ms: number) => {
+    seekTokenRef.current += 1
+    setSeekRequest({ ms, token: seekTokenRef.current })
+  }
 
   const seek = (ms: number) => {
-    setElapsedMs(Math.max(0, Math.min(ms, totalDurationMs)))
+    const target = Math.max(0, Math.min(ms, totalDurationMs))
+    elapsedRef.current = target
+    setElapsedMs(target)
+    requestSeek(target)
   }
 
   const togglePlay = () => {
-    if (elapsedMs >= totalDurationMs) setElapsedMs(0)
+    if (elapsedMs >= totalDurationMs) {
+      elapsedRef.current = 0
+      setElapsedMs(0)
+      requestSeek(0)
+    }
     setPlaying((prev) => !prev)
   }
 
   const changeDepth = (next: Depth) => {
     setDepth(next)
+    elapsedRef.current = 0
     setElapsedMs(0)
     setPlaying(false)
+    setAudioFailed(false)
+    setSeekRequest(null)
   }
+
+  const handleAudioEnded = () => {
+    if (!currentScene) return
+    elapsedRef.current = currentScene.end_ms
+    setElapsedMs(currentScene.end_ms)
+    if (currentScene.end_ms >= totalDurationMs) setPlaying(false)
+  }
+
+  const reportAudioError = () => setAudioFailed(true)
 
   return {
     depth,
@@ -73,5 +166,10 @@ export function usePlayer(initialDepth: Depth = 'beginner') {
     currentScene,
     totalDurationMs,
     title: script.title,
+    audioRef,
+    audioFailed,
+    useAudioClock,
+    handleAudioEnded,
+    reportAudioError,
   }
 }

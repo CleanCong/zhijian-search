@@ -11,7 +11,9 @@
     "check:types": "tsc --noEmit",
     "test:source": "esbuild tests/source-semantics.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/source-semantics.cjs && node node_modules/.cache/source-semantics.cjs",
     "test:display": "esbuild tests/knowledge-display.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/knowledge-display.cjs && node node_modules/.cache/knowledge-display.cjs",
-    "test:completeness": "esbuild tests/completeness.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/completeness.cjs && node node_modules/.cache/completeness.cjs"
+    "test:completeness": "esbuild tests/completeness.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/completeness.cjs && node node_modules/.cache/completeness.cjs",
+    "test:client": "esbuild tests/api-client.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/api-client.cjs && node node_modules/.cache/api-client.cjs",
+    "test:audio": "esbuild tests/audio-sync.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-sync.cjs && node node_modules/.cache/audio-sync.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",

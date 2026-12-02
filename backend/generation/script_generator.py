@@ -23,7 +23,7 @@ import logging
 from models import KnowledgePackage, Script, Scene, Visual
 
 from .depth_adapter import DEPTHS, plan_scenes
-from .scene_generator import make_scene
+from .scene_generator import make_scene, prepare_playable_script
 
 logger = logging.getLogger(__name__)
 
@@ -68,14 +68,16 @@ def _fallback_script(package: KnowledgePackage, depth: str) -> Script:
             highlight_terms=[],
         ))
 
-    return Script(
+    script = Script(
         script_id=_script_id(package.package_id, depth),
         package_id=package.package_id,
         depth=depth if depth in DEPTHS else "beginner",  # type: ignore[arg-type]
         title=package.query,
         scenes=scenes,
         meta={"generator": "fallback", "reason": "scenes_generation_failed"},
-    ).normalize_order().recalc_timeline()
+    )
+    # 降级帧的 evidence_ids 也要从知识包补齐，不能因为降级就丢溯源。
+    return prepare_playable_script(script, package)
 
 
 def generate_script(package: KnowledgePackage, depth: str = "beginner") -> Script:
@@ -118,9 +120,8 @@ def generate_script(package: KnowledgePackage, depth: str = "beginner") -> Scrip
                 "source": "same_package",  # 三档共用同一知识包，未重新检索
             },
         )
-        # 顺序显式化 + 时间轴只由模型算一次
-        script.normalize_order().recalc_timeline()
-        return script
+        # B2-7：统一收口为可播放 Scene（order + 溯源 + 时间轴）
+        return prepare_playable_script(script, package)
 
     except Exception as exc:  # noqa: BLE001 - 降级优先，不让单档失败拖垮任务
         logger.warning("生成深度 %s 脚本失败，降级：%s", depth, exc)

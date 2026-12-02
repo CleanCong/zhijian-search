@@ -77,6 +77,21 @@ trace 响应在 OpenAPI 中是 `unknown`（C 的 `ok()` 未声明 response_model
 | claims_without_analysis | 隐藏状态标签 +「尚未分析」+ 说明 |
 | A 输出未入选 | 隐藏状态标签 +「未纳入本轮分析」+ 说明 |
 
+## 真实 Trace 失败降级（队长审查后补，2026-12-02）
+
+**问题**：原实现 `useState(demoBudget)` 且在 `catch` 里保留演示快照；真实 `task_id` 下 Trace 请求失败时，会拿 demo 预算判断真实 Claim 的完整性。
+
+**修法**：
+
+- 新增 `TraceState = 'demo' | 'loading' | 'ready' | 'unavailable'`。有真实 `task_id` 时初始为 `loading` 且预算为 `null`，成功才置 `ready`。
+- `effectiveBudget(state, fetched, demo)` 只在 `ready` 返回抓取结果、`demo` 返回演示快照；`loading` / `unavailable` 一律返回 `null`。
+- 结论区用 `traceNotice()`：失败时只显示「完整性状态暂不可用：未能读取本轮分析记录，暂不判断哪些说法已查完。」，不再带 demo 数字。
+- 组件统一走 `completenessTagFor(claimId, budget)`：预算为 `null` 时不渲染任何完整性标注；证据状态（来自知识包）照常显示，不声称「分析完成」。
+- `ClaimCard` / `ControversyPanel` 同步改为该入口，低可信折叠、争议双方、孤儿 Claim 的既有行为不变。
+- 演示态（无 `task_id`，含 `?demo=display`）仍使用 `src/mock/trace.json`，不受影响。
+
+**验证**：`test:completeness` 24/24（新增 4 项降级测试：不回退 demo、loading 不借 demo、证据状态仍显示、demo 摘要不误报），`test:source` 9/9、`test:display` 6/6、`check:types`、`build` 全过。
+
 ## 状态
 
-未 commit / 未 push（按用户要求阶段末统一推送）。
+M1 主体已提交推送（`ae5fb50`）；本次 Trace 失败降级修复尚未提交 / 推送，按用户节奏统一处理。

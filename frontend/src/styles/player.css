@@ -108,6 +108,14 @@
   color: var(--ink);
 }
 
+.audio-fallback {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--signal);
+}
+
 .timeline {
   display: flex;
   gap: 3px;

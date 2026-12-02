@@ -89,6 +89,11 @@
   color: var(--signal);
 }
 
+/* 真实任务 Trace 失败：同一提示色，改用虚线边表示「状态暂不可用」。 */
+.budget-unavailable {
+  border-left-style: dashed;
+}
+
 .completeness-tag {
   font-size: 11px;
   padding: 2px 7px;

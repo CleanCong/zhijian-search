@@ -53,12 +53,26 @@ export function judgeCompleteness(
   return 'complete'
 }
 
+/**
+ * 组件统一入口：没有可信 budget 时返回 null，组件不渲染任何完整性标注。
+ * 这样真实任务 Trace 失败时不会被 judgeCompleteness 的「无 budget → complete」
+ * 兜底成「分析完成」，也不会拿 demoBudget 判断真实 Claim。
+ */
+export function completenessTagFor(
+  claimId: string,
+  budget: TraceBudget | null | undefined,
+): Completeness | null {
+  return budget ? judgeCompleteness(claimId, budget) : null
+}
+
 /** 该档位下证据状态标签是否仍可展示。
  *  尚未分析 / 未纳入本轮：隐藏状态标签，避免把「没查完」显示成「证据不足」。
  *  分析未完成：保留状态标签（显示已知证据），但旁边必须有分析未完成标注。
  */
-export function showsEvidenceStatus(c: Completeness): boolean {
-  return c === 'complete' || c === 'incomplete'
+export function showsEvidenceStatus(c: Completeness | null): boolean {
+  // null = 拿不到可信的完整性快照（真实任务 Trace 失败 / 尚未返回）。
+  // 证据状态来自 KnowledgePackage，不是完整性维度，照常可显示。
+  return c === null || c === 'complete' || c === 'incomplete'
 }
 
 /** 整体预算摘要：给结论区一句诚实说明，不擅自改变任何单条 Claim 的结论。 */
@@ -68,4 +82,31 @@ export function budgetSummary(budget: TraceBudget | null | undefined): string {
     return `本轮分析了 ${budget.analyzed} 对候选，未发生预算截断。`
   }
   return `本轮分析了 ${budget.analyzed} 对候选，跳过 ${budget.deferred} 对（预算截断）。下列标注说明哪些说法尚未查完。`
+}
+
+/** Trace 快照的来源状态。真实任务只在 ready 时才持有可信 budget。 */
+export type TraceState = 'demo' | 'loading' | 'ready' | 'unavailable'
+
+export const TRACE_UNAVAILABLE_NOTICE =
+  '完整性状态暂不可用：未能读取本轮分析记录，暂不判断哪些说法已查完。'
+
+/**
+ * 有真实 task_id 时只认 ready 的抓取结果；demo 快照只在演示态使用。
+ * loading / unavailable 一律返回 null，杜绝用演示数据判断真实 Claim。
+ */
+export function effectiveBudget(
+  state: TraceState,
+  fetched: TraceBudget | null,
+  demo: TraceBudget,
+): TraceBudget | null {
+  if (state === 'ready') return fetched
+  if (state === 'demo') return demo
+  return null
+}
+
+/** 结论区文案：失败态只说「暂不可用」，绝不拿 demo 数字说明真实任务。 */
+export function traceNotice(state: TraceState, budget: TraceBudget | null): string {
+  if (state === 'unavailable') return TRACE_UNAVAILABLE_NOTICE
+  if (state === 'loading') return '正在读取分析完整性状态…'
+  return budgetSummary(budget)
 }

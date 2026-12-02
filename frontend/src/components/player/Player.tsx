@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { usePlayer } from './usePlayer'
 import type { Depth } from '../../types/ui'
 
@@ -22,23 +21,7 @@ function formatTime(ms: number) {
 export default function Player() {
   const player = usePlayer()
   const scene = player.currentScene
-
-  // 音频预留：Mock 阶段 audio_url 为 null，audio 元素不会渲染，界面保持无声。
-  // 第 6 步接入后端后，只要 audio_url 有值，这里会自动挂载并与时间轴、播放状态同步。
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    audio.currentTime = player.elapsedMs / 1000
-  }, [player.elapsedMs, player.currentIndex])
-
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    if (player.playing) void audio.play().catch(() => {})
-    else audio.pause()
-  }, [player.playing])
+  const audioUnavailable = player.audioFailed && Boolean(scene.audio_url)
 
   return (
     <section className="player" aria-label="讲解播放器">
@@ -72,8 +55,20 @@ export default function Player() {
         <p className="subtitle" aria-live="polite">
           {scene.subtitle}
         </p>
+        {/* 只用后端返回的 audio_url，不拼本地路径；无音频时不挂载元素。 */}
         {scene.audio_url && (
-          <audio ref={audioRef} src={scene.audio_url} preload="metadata" />
+          <audio
+            ref={player.audioRef}
+            src={scene.audio_url}
+            preload="metadata"
+            onError={player.reportAudioError}
+            onEnded={player.handleAudioEnded}
+          />
+        )}
+        {audioUnavailable && (
+          <p className="audio-fallback" role="status">
+            音频暂时不可用，已切换为无声播放
+          </p>
         )}
       </div>
 

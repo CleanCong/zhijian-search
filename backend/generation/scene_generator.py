@@ -1,7 +1,11 @@
 """Scene 构造：把知识包的素材转成播放器能渲染的一帧。
 
-这一层只做「组装」，不做「挑选」——挑哪些 claim 进哪一档由 depth_adapter 决定。
+这一层只做「组装 / 收口」，不做「挑选」——挑哪些 claim 进哪一档由 depth_adapter 决定。
 职责边界清楚，才不会出现「三档各自偷偷改内容」。
+
+B2-7 对外入口：
+- generate_scenes(script, package)：Script → 可播放 Scene 列表
+- prepare_playable_script(script, package)：规范 order + 重算时间轴（幂等）
 
 守住的几条线（对应任务书第七节）：
 - claim_ids / evidence_ids 只从 package 内取，保证能解析
@@ -103,6 +107,90 @@ def make_scene(
         claim_ids=claims,
         evidence_ids=ev_ids,
     )
+
+
+VISUAL_TYPES: tuple[str, ...] = (
+    "illustration", "text", "diagram", "chart", "formula", "comparison",
+)
+
+
+def generate_scenes(script: Script, package: KnowledgePackage) -> list[Scene]:
+    """B2-7：Script → 可播放 Scene 列表。
+
+    只做「收口」，不改文案、不改 Claim 状态、不改争议结论：
+    - claim_ids / evidence_ids 只保留包内真实存在的 id，悬空引用直接丢掉；
+    - evidence_ids 从关系表反查补齐，不在前端推断 supports/refutes；
+    - highlight_terms 只保留 glossary 里的词；已有为空时才从字幕补；
+    - visual.type 经模型校验器收敛到六种枚举，未知值降为 text；
+    - scene_id 缺失或重复时按列表位置确定性补全。
+
+    **不计算时间轴**：start_ms / end_ms 原样保留，统一由
+    prepare_playable_script() → Script.recalc_timeline() 负责。
+    """
+    valid_claims = {c.claim_id for c in package.claims}
+    valid_ev = {e.evidence_id for e in package.evidence}
+    valid_terms = {g.term for g in package.glossary}
+
+    seen_ids: set[str] = set()
+    scenes: list[Scene] = []
+
+    for index, scene in enumerate(script.scenes):
+        claim_ids = [cid for cid in scene.claim_ids if cid in valid_claims]
+
+        # 已有 evidence 先保留（稳定顺序），再从 claim 反查补齐缺口。
+        ev_ids: list[str] = []
+        seen_ev: set[str] = set()
+        for eid in scene.evidence_ids:
+            if eid in valid_ev and eid not in seen_ev:
+                seen_ev.add(eid)
+                ev_ids.append(eid)
+        for cid in claim_ids:
+            for eid in evidence_ids_for_claim(package, cid):
+                if eid not in seen_ev:
+                    seen_ev.add(eid)
+                    ev_ids.append(eid)
+
+        # 已有高亮词保留；为空时才从字幕补，避免二次生成时语义漂移。
+        terms: list[str] = []
+        seen_terms: set[str] = set()
+        for term in scene.highlight_terms:
+            if term in valid_terms and term not in seen_terms:
+                seen_terms.add(term)
+                terms.append(term)
+        if not terms:
+            terms = highlight_terms_for(package, scene.subtitle)
+
+        base_id = f"scene_{index + 1:03d}"
+        scene_id = scene.scene_id if scene.scene_id and scene.scene_id not in seen_ids else base_id
+        if scene_id in seen_ids:
+            scene_id = f"{base_id}_{index}"
+        seen_ids.add(scene_id)
+
+        scenes.append(scene.model_copy(update={
+            "scene_id": scene_id,
+            "claim_ids": claim_ids,
+            "evidence_ids": ev_ids,
+            "highlight_terms": terms,
+            # 重建 Visual 会重跑校验器：未知 visual.type 在这里降为 text。
+            "visual": Visual(**scene.visual.model_dump()),
+        }, deep=True))
+
+    return scenes
+
+
+def prepare_playable_script(script: Script, package: KnowledgePackage) -> Script:
+    """Script → 播放器可直接消费的 Script（B2-7 契约入口）。
+
+    - order 按列表顺序规范为 0 起连续唯一；
+    - 时间轴只由 Script.recalc_timeline() 算，音频时长变了重调本函数即可；
+    - 幂等：同一份输入重复调用，scene_id / order / 时间轴都不变；
+    - 不排序、不改文案、不改深度、不改 claim/evidence 语义。
+    """
+    script.scenes = generate_scenes(script, package)
+    script.normalize_order()
+    script.assert_orders_valid()
+    script.recalc_timeline()
+    return script
 
 
 def claim_by_id(package: KnowledgePackage, claim_id: str) -> Claim | None:

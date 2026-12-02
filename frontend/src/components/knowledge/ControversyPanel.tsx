@@ -9,7 +9,7 @@ import type { TraceBudget } from '../../types/trace'
 import {
   COMPLETENESS_DETAIL,
   COMPLETENESS_LABEL,
-  judgeCompleteness,
+  completenessTagFor,
 } from './completeness'
 import {
   CONFIDENCE_LABEL,
@@ -23,7 +23,7 @@ interface Props {
   claims: Claim[]
   allEvidence: Evidence[]
   allLinks: ClaimEvidence[]
-  /** B-Q1：争议里的主张也要标注分析完整性。 */
+  /** B-Q1：争议里的主张也要标注分析完整性；null 时不标注（Trace 暂不可用）。 */
   budget?: TraceBudget | null
 }
 
@@ -76,47 +76,51 @@ export default function ControversyPanel({
 
               {expanded && (
                 <div className="viewpoint-detail">
-                  {viewClaims.map((claim) => (
-                    <div key={claim.claim_id} className="viewpoint-claim">
-                      <p className="viewpoint-claim-text">
-                        <span className={`badge badge-${claim.display_confidence}`}>
-                          {CONFIDENCE_LABEL[claim.display_confidence]}
-                        </span>
-                        {claim.claim_text}
-                      </p>
-                      {weak && (
-                        <p className="collapse-reason">
-                          收起原因：{collapseReason(claim)}
-                        </p>
-                      )}
-                      {judgeCompleteness(claim.claim_id, budget) !== 'complete' && (
-                        <p className="completeness-line">
-                          <span
-                            className={`completeness-tag completeness-${judgeCompleteness(claim.claim_id, budget)}`}
-                          >
-                            {COMPLETENESS_LABEL[judgeCompleteness(claim.claim_id, budget)]}
+                  {viewClaims.map((claim) => {
+                    // Trace 暂不可用时不渲染任何完整性标注，也不回退 demo。
+                    const completeness = completenessTagFor(claim.claim_id, budget)
+                    return (
+                      <div key={claim.claim_id} className="viewpoint-claim">
+                        <p className="viewpoint-claim-text">
+                          <span className={`badge badge-${claim.display_confidence}`}>
+                            {CONFIDENCE_LABEL[claim.display_confidence]}
                           </span>
-                          {COMPLETENESS_DETAIL[judgeCompleteness(claim.claim_id, budget)]}
+                          {claim.claim_text}
                         </p>
-                      )}
-                      {getClaimEvidence(claim, allEvidence, allLinks).map(
-                        ({ item, kind, label, quote }) => (
-                          <div key={item.evidence_id} className="source-item">
-                            <div className="source-title">
-                              <span className={`relation relation-${kind}`}>
-                                {label}
-                              </span>
-                              <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
-                                {item.title}
-                              </a>
+                        {weak && (
+                          <p className="collapse-reason">
+                            收起原因：{collapseReason(claim)}
+                          </p>
+                        )}
+                        {completeness !== null && completeness !== 'complete' && (
+                          <p className="completeness-line">
+                            <span
+                              className={`completeness-tag completeness-${completeness}`}
+                            >
+                              {COMPLETENESS_LABEL[completeness]}
+                            </span>
+                            {COMPLETENESS_DETAIL[completeness]}
+                          </p>
+                        )}
+                        {getClaimEvidence(claim, allEvidence, allLinks).map(
+                          ({ item, kind, label, quote }) => (
+                            <div key={item.evidence_id} className="source-item">
+                              <div className="source-title">
+                                <span className={`relation relation-${kind}`}>
+                                  {label}
+                                </span>
+                                <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
+                                  {item.title}
+                                </a>
+                              </div>
+                              {quote && <p className="source-quote">「{quote}」</p>}
+                              <p className="source-line">{sourceLine(item)}</p>
                             </div>
-                            {quote && <p className="source-quote">「{quote}」</p>}
-                            <p className="source-line">{sourceLine(item)}</p>
-                          </div>
-                        ),
-                      )}
-                    </div>
-                  ))}
+                          ),
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>

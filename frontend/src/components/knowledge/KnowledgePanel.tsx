@@ -8,7 +8,11 @@ import { normalizeBudget, type TraceBudget } from '../../types/trace'
 import ClaimCard from './ClaimCard'
 import ControversyPanel from './ControversyPanel'
 import QuestionPanel from './QuestionPanel'
-import { budgetSummary } from './completeness'
+import {
+  effectiveBudget,
+  traceNotice,
+  type TraceState,
+} from './completeness'
 import { allControversies, displayClaims } from './utils'
 
 // ?demo=display 切换到覆盖四状态/双争议/孤儿低可信的展示样例，供 B2-2 验收截图。
@@ -26,28 +30,44 @@ function readTaskId(): string {
 }
 
 export default function KnowledgePanel() {
-  const [budget, setBudget] = useState<TraceBudget | null>(demoBudget)
+  const taskId = readTaskId()
+  const [traceState, setTraceState] = useState<TraceState>(
+    taskId ? 'loading' : 'demo',
+  )
+  const [fetchedBudget, setFetchedBudget] = useState<TraceBudget | null>(null)
+  // 有真实 task_id 时绝不回退 demoBudget：拿不到就是「暂不可用」。
+  const budget = effectiveBudget(traceState, fetchedBudget, demoBudget)
 
   useEffect(() => {
-    const taskId = readTaskId()
-    if (!taskId) return
+    if (!taskId) {
+      setTraceState('demo')
+      setFetchedBudget(null)
+      return
+    }
     let alive = true
+    setTraceState('loading')
+    setFetchedBudget(null)
     getTraceBudget(taskId)
       .then((result) => {
-        if (alive) setBudget(result)
+        if (!alive) return
+        setFetchedBudget(result)
+        setTraceState('ready')
       })
       .catch(() => {
-        // 拿不到 trace 不误导：保留演示快照，不臆造「分析未完成」。
+        if (!alive) return
+        // 真实任务 Trace 失败：清空预算，展示「暂不可用」，不臆造完整性。
+        setFetchedBudget(null)
+        setTraceState('unavailable')
       })
     return () => {
       alive = false
     }
-  }, [])
+  }, [taskId])
 
   const consensusIds = new Set(data.consensus)
   const claims = displayClaims(data)
   const controversies = allControversies(data)
-  const summary = budgetSummary(budget)
+  const notice = traceNotice(traceState, budget)
 
   return (
     <div className="knowledge">
@@ -59,7 +79,13 @@ export default function KnowledgePanel() {
           以下判断基于 {data.claims.length} 条主张、{data.evidence.length} 条来源，
           其中 {data.controversies.length} 处存在分歧。
         </p>
-        {summary && <p className="budget-summary">{summary}</p>}
+        {notice && (
+          <p
+            className={`budget-summary${traceState === 'unavailable' ? ' budget-unavailable' : ''}`}
+          >
+            {notice}
+          </p>
+        )}
       </section>
 
       {/* 术语前置：先懂词，再看复杂说法 */}

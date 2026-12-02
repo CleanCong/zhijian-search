@@ -4,7 +4,7 @@ import type { TraceBudget } from '../../types/trace'
 import {
   COMPLETENESS_DETAIL,
   COMPLETENESS_LABEL,
-  judgeCompleteness,
+  completenessTagFor,
   showsEvidenceStatus,
 } from './completeness'
 import {
@@ -22,7 +22,7 @@ interface Props {
   isConsensus: boolean
   /** 低可信主张默认折叠，但整条始终留在列表里，可展开查看。 */
   defaultCollapsed?: boolean
-  /** B-Q1：来自 GET /trace 的预算快照；缺失时按「分析完成」展示，不臆造状态。 */
+  /** B-Q1：来自 GET /trace 的预算快照；真实任务拿不到时为 null，不渲染完整性标注。 */
   budget?: TraceBudget | null
 }
 
@@ -39,12 +39,13 @@ export default function ClaimCard({
   const sources = getClaimEvidence(claim, allEvidence, allLinks)
 
   // 分析完整性是独立维度：不重算 evidence_status，只决定标签显隐与附加说明。
-  const completeness = judgeCompleteness(claim.claim_id, budget)
+  // 真实任务 Trace 失败时 budget 为 null → 不显示任何完整性标注，也不回退 demo。
+  const completeness = completenessTagFor(claim.claim_id, budget)
   const showStatus = showsEvidenceStatus(completeness)
   const statusTag = showStatus && (
     <span className="status-label">{STATUS_LABEL[claim.evidence_status]}</span>
   )
-  const incompleteTag = completeness !== 'complete' && (
+  const incompleteTag = completeness !== null && completeness !== 'complete' && (
     <>
       <span className={`completeness-tag completeness-${completeness}`}>
         {COMPLETENESS_LABEL[completeness]}

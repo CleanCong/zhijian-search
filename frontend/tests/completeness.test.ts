@@ -9,9 +9,13 @@ import assert from 'node:assert/strict'
 import {
   COMPLETENESS_DETAIL,
   COMPLETENESS_LABEL,
+  TRACE_UNAVAILABLE_NOTICE,
   budgetSummary,
+  completenessTagFor,
+  effectiveBudget,
   judgeCompleteness,
   showsEvidenceStatus,
+  traceNotice,
 } from '../src/components/knowledge/completeness'
 import { STATUS_LABEL } from '../src/components/knowledge/utils'
 import { normalizeBudget, type TraceBudget } from '../src/types/trace'
@@ -208,4 +212,40 @@ test('真实边界：Mock 模式 trace budget 只有 relations，缺六字段时
 test('budgetSummary：区分截断与未截断', () => {
   assert.match(budgetSummary(budget({ analyzed: 10 })), /未发生预算截断/)
   assert.match(budgetSummary(budget({ analyzed: 36, deferred: 108, truncated: true })), /跳过 108 对/)
+})
+
+// ---- 真实 Trace 失败降级（队长审查后的 P0 修复）----
+
+test('真实 task_id 的 Trace 失败：不回退 demoBudget，不渲染完整性标注', () => {
+  const demo = budget({ analyzed: 36, deferred: 108, truncated: true })
+  const budgetForRealTask = effectiveBudget('unavailable', null, demo)
+  assert.equal(budgetForRealTask, null)
+  assert.equal(completenessTagFor('c1', budgetForRealTask), null)
+  assert.equal(completenessTagFor('c1', null), null)
+  assert.match(traceNotice('unavailable', budgetForRealTask), /完整性状态暂不可用/)
+  assert.equal(traceNotice('unavailable', demo), TRACE_UNAVAILABLE_NOTICE)
+  // demo 的数字绝不出现在真实任务的失败提示里
+  assert.doesNotMatch(traceNotice('unavailable', demo), /36 对候选|108 对/)
+})
+
+test('loading 态同样不借 demo 数据；ready 只认抓取结果', () => {
+  const demo = budget({ analyzed: 36 })
+  const fetched = budget({ analyzed: 2, truncated: true })
+  assert.equal(effectiveBudget('loading', null, demo), null)
+  assert.equal(effectiveBudget('unavailable', fetched, demo), null)
+  assert.equal(effectiveBudget('ready', fetched, demo), fetched)
+  assert.equal(effectiveBudget('demo', null, demo), demo)
+  assert.match(traceNotice('loading', null), /正在读取/)
+})
+
+test('Trace 失败时证据状态照常显示，但不声称分析完成', () => {
+  // 证据状态来自 KnowledgePackage，不是完整性维度；null 只关闭完整性标注。
+  assert.equal(showsEvidenceStatus(null), true)
+  assert.equal(completenessTagFor('c1', null), null)
+})
+
+test('演示态仍显示 demo 摘要，不误报暂不可用', () => {
+  const demo = budget({ analyzed: 10 })
+  assert.match(traceNotice('demo', demo), /未发生预算截断/)
+  assert.doesNotMatch(traceNotice('demo', demo), /暂不可用/)
 })

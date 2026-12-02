@@ -50,3 +50,153 @@
     font-size: 22px;
   }
 }
+
+/* ---------- 提问表单 ---------- */
+
+.ask-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.ask-input {
+  flex: 1;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.ask-input:focus {
+  border-color: var(--accent);
+}
+
+.ask-input:disabled {
+  background: var(--paper);
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.ask-button {
+  padding: 12px 22px;
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 500;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+
+.ask-button:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.ask-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- 阶段进度 ---------- */
+
+.ask-status {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* ---------- 失败提示 ---------- */
+
+.ask-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--signal-soft);
+  border-left: 3px solid var(--signal);
+  border-radius: 6px;
+}
+
+.ask-error strong {
+  color: var(--signal);
+}
+
+.ask-error button {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--signal);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* ---------- 不完整提示（warnings）---------- */
+
+.ask-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--signal-soft);
+  border-left: 3px solid var(--signal);
+  border-radius: 6px;
+}
+
+.ask-warning strong {
+  color: var(--signal);
+}
+
+/* ---------- 过程信息（notes）---------- */
+
+.ask-notes {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.ask-notes summary {
+  cursor: pointer;
+  user-select: none;
+  color: var(--ink-faint);
+}
+
+.ask-notes ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.ask-notes li {
+  margin-bottom: 2px;
+}
+
+/* ---------- 真实任务标记（与演示标记区分）---------- */
+
+.live-flag {
+  font-size: 12px;
+  letter-spacing: 1px;
+  padding: 3px 8px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 4px;
+}

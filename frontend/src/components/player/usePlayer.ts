@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import scriptData from '../../mock/script.json'
-import type { Depth, Scene } from '../../types/ui'
+import type { Depth, Scene, Script } from '../../types/ui'
 import { normalizeScriptMap } from '../../types/ui'
 import {
   canSyncAudio,
@@ -9,7 +9,8 @@ import {
   sceneAudioSeconds,
 } from './audioSync'
 
-const scripts = normalizeScriptMap(scriptData)
+// 没有真实任务时用的演示脚本
+const mockScripts = normalizeScriptMap(scriptData)
 
 /**
  * 播放器状态：时间轴完全以后端给的毫秒数为准，
@@ -18,7 +19,15 @@ const scripts = normalizeScriptMap(scriptData)
  * 有音频的帧：以真实 audio.currentTime 为同步基准，计时器停摆；
  * 无音频的帧：维持原计时器，界面照常可播。
  */
-export function usePlayer(initialDepth: Depth = 'beginner') {
+export function usePlayer(
+  initialDepth: Depth = 'beginner',
+  /**
+   * 真实任务的脚本。不传则用 Mock —— 保证页面在没接任务时也能开。
+   * 三档深度都要有，缺的档位由调用方补齐（后端 switchDepth 只返回当前档）。
+   */
+  sourceScripts?: Record<Depth, Script>,
+) {
+  const scripts = sourceScripts ?? mockScripts
   const [depth, setDepth] = useState<Depth>(initialDepth)
   const [playing, setPlaying] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)

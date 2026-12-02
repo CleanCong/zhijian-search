@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getTraceBudget } from '../../api/generation'
 import packageData from '../../mock/package.json'
 import packageDisplayData from '../../mock/package-display.json'
@@ -19,7 +19,8 @@ import { allControversies, displayClaims } from './utils'
 // 默认仍是原 Mock，不影响日常演示。
 const demoMode = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('demo') === 'display'
-const data = normalizePackage(demoMode ? packageDisplayData : packageData)
+// 没有真实包时用的演示数据
+const demoPackage = demoMode ? packageDisplayData : packageData
 // 演示模式用随包附带的 trace 快照；接上真实任务后由 GET /trace 覆盖。
 const demoBudget = normalizeBudget(traceData.budget)
 
@@ -29,8 +30,21 @@ function readTaskId(): string {
   return params.get('task_id') ?? ''
 }
 
-export default function KnowledgePanel() {
-  const taskId = readTaskId()
+export default function KnowledgePanel({
+  package: realPackage,
+  taskId: realTaskId,
+}: {
+  /** 真实任务的知识包。不传则用演示数据 */
+  package?: unknown
+  /** 真实任务 ID，用于拉 Trace。不传则读 URL 参数 */
+  taskId?: string
+} = {}) {
+  const taskId = realTaskId ?? readTaskId()
+  // 真实包优先；没有就用演示数据。useMemo 避免每次渲染重建
+  const data = useMemo(
+    () => normalizePackage(realPackage ?? demoPackage),
+    [realPackage],
+  )
   const [traceState, setTraceState] = useState<TraceState>(
     taskId ? 'loading' : 'demo',
   )

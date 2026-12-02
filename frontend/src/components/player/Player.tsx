@@ -1,5 +1,5 @@
 import { usePlayer } from './usePlayer'
-import type { Depth } from '../../types/ui'
+import type { Depth, Script } from '../../types/ui'
 
 const DEPTHS: { key: Depth; label: string }[] = [
   { key: 'beginner', label: '入门' },
@@ -18,8 +18,13 @@ function formatTime(ms: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export default function Player() {
-  const player = usePlayer()
+export default function Player({
+  scripts,
+}: {
+  /** 真实任务的脚本。不传则播演示数据 */
+  scripts?: Record<Depth, Script>
+}) {
+  const player = usePlayer('beginner', scripts)
   const scene = player.currentScene
   const audioUnavailable = player.audioFailed && Boolean(scene.audio_url)
 

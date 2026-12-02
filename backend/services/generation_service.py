@@ -192,6 +192,26 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                         "controversies": len(pkg.controversies),
                         **{k: v for k, v in statuses.items()},
                     }
+                    # 缓存命中时没有新的分析统计。必须标出来 ——
+                    # 否则前端看到缺 analyzed 会显示「分析状态不可用」，
+                    # 但实际是复用了一份早就分析好的包，不是拿不到。
+                    if cache_hit:
+                        stage_detail["cache_reused"] = True
+                        stage_detail["note"] = (
+                            "复用缓存的知识包，本次未重新分析；"
+                            "分析统计见原始任务"
+                        )
+
+                    # 缓存命中时没有新的分析统计。必须标出来 ——
+                    # 否则前端看到缺 analyzed 会显示「分析状态不可用」，
+                    # 但实际是复用了一份早就分析好的包，不是拿不到。
+                    if cache_hit:
+                        stage_detail["cache_reused"] = True
+                        stage_detail["note"] = (
+                            "复用缓存的知识包，本次未重新分析；"
+                            "分析统计见原始任务"
+                        )
+
                     # 预算字段来自构建报告，这是「为什么这条没证据」的答案
                     if build_report is not None:
                         stage_detail.update({

@@ -12,7 +12,7 @@ import {
   text,
 } from './package'
 
-type ApiScript = components['schemas']['Script']
+export type ApiScript = components['schemas']['Script']
 type ApiScene = components['schemas']['Scene']
 type ApiVisual = components['schemas']['Visual']
 

@@ -133,8 +133,12 @@ def _run_tasks(
     if planned > max_calls:
         report.budget_truncated = True
         tasks = tasks_all[:max_calls]
-        report.errors.append(
-            f"检索计划 {planned} 次超过上限 {max_calls} 次，只执行前 {len(tasks)} 次"
+        # 进 notes 不进 errors —— 这是**按预算取舍**，不是渠道失败。
+        # 执行的每一次都成功了，只是覆盖面比计划窄。
+        # 放 errors 会让「查询多」的问题全都被判成 partial_failed。
+        report.notes.append(
+            f"检索计划 {planned} 次超过上限 {max_calls} 次，"
+            f"按预算执行前 {len(tasks)} 次（未执行的属计划内取舍，非失败）"
         )
     else:
         tasks = tasks_all

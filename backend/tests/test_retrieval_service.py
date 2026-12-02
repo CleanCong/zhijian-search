@@ -91,7 +91,9 @@ def test_budget_truncation(patch_search):
     assert len(patch_search) == 3
     assert rep.calls == 3
     assert rep.budget_truncated is True
-    assert any("超过上限" in e for e in rep.errors)
+    # 截断是按预算取舍，不是渠道失败 —— 进 notes 不进 errors
+    assert any("超过上限" in n for n in rep.notes)
+    assert rep.errors == [], "截断不该被算成错误"
 
 
 def test_no_sub_queries_dedup(patch_search):

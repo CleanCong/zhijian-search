@@ -563,6 +563,8 @@ export interface components {
             status: string;
             /** Warnings */
             warnings?: string[];
+            /** Notes */
+            notes?: string[];
             package?: components["schemas"]["KnowledgePackage"] | null;
             script?: components["schemas"]["Script"] | null;
             /** Trace */
@@ -612,6 +614,8 @@ export interface components {
             stages?: components["schemas"]["StageInfo"][];
             /** Warnings */
             warnings?: string[];
+            /** Notes */
+            notes?: string[];
             /** Error */
             error?: {
                 [key: string]: unknown;

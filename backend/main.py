@@ -39,6 +39,26 @@ from api.routes import discovery, generation, health, knowledge
 # 建库建表（幂等）。WAL 模式，重启数据不丢。
 init_db()
 
+def _bootstrap_tts_providers() -> None:
+    """按环境变量注册 TTS 供应商。
+
+    只自动注册 mock（本地开发/验收用）。真实供应商的注册在
+    C-M2-2B 里做 —— 那时会有具体的 provider 类和凭证要求。
+
+    没配 TTS_PROVIDER 时什么都不做，服务照常起。
+    """
+    name = os.environ.get("TTS_PROVIDER", "").strip()
+    if name != "mock":
+        return
+    from generation.providers import register, set_active
+    from generation.providers import mock as mock_mod
+
+    register("mock", mock_mod.build, requires_credentials=False)
+    set_active("mock")
+
+
+_bootstrap_tts_providers()
+
 app = FastAPI(
     title="Vibe 科普大赏 API",
     version="1.0.0",

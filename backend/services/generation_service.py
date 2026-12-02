@@ -153,7 +153,9 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 elif mode == "real":
                     from knowledge import build_knowledge_package
                     pkg, build_report = build_knowledge_package(evidences, query, depth)
-                    task_service.set_fields(task_id, warnings=pkg.warnings[:5])
+                    # 知识包的质量提示进 notes，不进 warnings ——
+                    # 「N 条关系未采纳」是正常的复核结果，不是任务降级
+                    task_service.set_fields(task_id, notes=pkg.warnings[:8])
                     stage_detail = {
                         "llm_calls": build_report.llm_calls,
                         "claims": build_report.claims_merged,

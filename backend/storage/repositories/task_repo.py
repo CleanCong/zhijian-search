@@ -13,12 +13,12 @@ from storage.database import get_conn
 
 _COLUMNS = (
     "task_id", "query", "depth", "status", "progress", "current_stage",
-    "message", "stages", "package_id", "script_id", "warnings", "error",
+    "message", "stages", "package_id", "script_id", "warnings", "notes", "error",
     "cancelled", "created_at", "updated_at",
 )
 
 # 需要 JSON 编解码的列
-_JSON_COLUMNS = {"stages", "warnings", "error"}
+_JSON_COLUMNS = {"stages", "warnings", "notes", "error"}
 
 
 def _to_row(task: Any) -> dict:
@@ -27,7 +27,7 @@ def _to_row(task: Any) -> dict:
         value = getattr(task, col, None)
         if col in _JSON_COLUMNS:
             value = json.dumps(value, ensure_ascii=False) if value is not None else (
-                "[]" if col in ("stages", "warnings") else None
+                "[]" if col in ("stages", "warnings", "notes") else None
             )
         elif col == "cancelled":
             value = 1 if value else 0
@@ -43,9 +43,9 @@ def _from_row(row) -> dict:
             try:
                 data[col] = json.loads(raw)
             except (json.JSONDecodeError, TypeError):
-                data[col] = [] if col in ("stages", "warnings") else None
+                data[col] = [] if col in ("stages", "warnings", "notes") else None
         else:
-            data[col] = [] if col in ("stages", "warnings") else None
+            data[col] = [] if col in ("stages", "warnings", "notes") else None
     data["cancelled"] = bool(data.get("cancelled"))
     return data
 

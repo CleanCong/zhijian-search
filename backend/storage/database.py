@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     package_id    TEXT,
     script_id     TEXT,
     warnings      TEXT NOT NULL DEFAULT '[]',
+    notes         TEXT NOT NULL DEFAULT '[]',
     error         TEXT,
     cancelled     INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL,
@@ -113,8 +114,27 @@ def init_db(path: Path | None = None) -> Path:
         conn.execute("PRAGMA journal_mode=WAL")      # 读写并发更好
         conn.execute("PRAGMA foreign_keys=ON")
         conn.executescript(SCHEMA)
+        _migrate(conn)
         conn.commit()
     return db
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """轻量迁移：给已有库补新列。
+
+    SQLite 的 ALTER TABLE 只支持 ADD COLUMN，够用。
+    加列必须带默认值，否则已有行会变成 NULL 导致反序列化失败。
+    """
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
+    if "notes" in cols:
+        return
+    try:
+        conn.execute("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT '[]'")
+    except sqlite3.OperationalError as exc:
+        # duplicate column：并发初始化时另一个连接先加了。
+        # 这不是错误，忽略即可。
+        if "duplicate column" not in str(exc).lower():
+            raise
 
 
 @contextmanager

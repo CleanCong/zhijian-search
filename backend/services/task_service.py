@@ -60,7 +60,12 @@ class Task:
     script_id: str | None = None
     result: dict | None = None
     error: dict | None = None
+    # 影响任务状态的降级原因（渠道失败、音频部分失败）
     warnings: list[str] = field(default_factory=list)
+    # 不影响状态的提示（知识包的质量提示等）。
+    # 分开的原因：pkg.warnings 里「6 条关系未采纳」是正常业务结果，
+    # 不能因为它把任务判成 partial_failed。
+    notes: list[str] = field(default_factory=list)
     cancelled: bool = False
     created_at: str = field(default_factory=_now)
     updated_at: str = field(default_factory=_now)
@@ -77,6 +82,8 @@ class Task:
             "message": self.message,
             "stages": list(self.stages),
             "warnings": list(self.warnings),
+            "notes": list(self.notes),
+            "notes": list(self.notes),
             "error": self.error,
             "package_id": self.package_id,
             "script_id": self.script_id,

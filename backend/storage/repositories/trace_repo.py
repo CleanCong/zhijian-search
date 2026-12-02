@@ -81,7 +81,9 @@ class TraceRepository:
                                                  "per_claim_deferred",
                                                  "claims_without_analysis",
                                                  "not_selected_claim_ids",
-                                                 "not_selected_reasons")
+                                                 "not_selected_reasons",
+                                                 "candidate_allocations",
+                                                 "candidate_allocations_total")
                                if k in d})
 
         return {

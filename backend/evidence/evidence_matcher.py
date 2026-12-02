@@ -129,6 +129,14 @@ class MatchReport:
     budget_truncated: bool = False
     not_selected_claim_ids: list[str] = field(default_factory=list)
     not_selected_reasons: dict[str, str] = field(default_factory=dict)
+    # 候选级分配原因。key 格式：`claim_id::evidence_id`
+    #
+    # 用 "::" 而不是 "|"：契约里定的是前者，而且 "|" 在 markdown 表格里
+    # 会被当分隔符，粘到文档里就断列了。
+    # 候选级分配原因。key 格式：`claim_id::evidence_id`
+    #
+    # 用 "::" 而不是 "|"：契约里定的是前者，而且 "|" 在 markdown 表格里
+    # 会被当分隔符，粘到文档里就断列了。
     candidate_allocations: dict[str, str] = field(default_factory=dict)
 
     errors: list[str] = field(default_factory=list)
@@ -261,7 +269,7 @@ def match_evidence(
                     "unknown_wording": "未识别方向措辞",
                 }[hint]
                 report.candidate_allocations[
-                    f"{candidate.claim_id}|{candidate.evidence_id}"
+                    f"{candidate.claim_id}::{candidate.evidence_id}"
                 ] = (
                     f"首轮基础覆盖；{direction_note}，候选关系待判"
                     f"（分数 {candidate.score:.2f}）"
@@ -379,7 +387,7 @@ def match_evidence(
         (candidate.claim_id, candidate.evidence_id) for candidate in second_round
     }
     for candidate in selected:
-        allocation_key = f"{candidate.claim_id}|{candidate.evidence_id}"
+        allocation_key = f"{candidate.claim_id}::{candidate.evidence_id}"
         if allocation_key in report.candidate_allocations:
             continue
         if (candidate.claim_id, candidate.evidence_id) in second_keys:
@@ -403,7 +411,7 @@ def match_evidence(
             )
 
     for candidate in deferred:
-        cid_eid = f"{candidate.claim_id}|{candidate.evidence_id}"
+        cid_eid = f"{candidate.claim_id}::{candidate.evidence_id}"
         if candidate.claim_id not in deep_ids:
             reason = "所属 Claim 未入选（Claim 上限 12）"
         else:

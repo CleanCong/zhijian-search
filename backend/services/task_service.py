@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ from datetime import datetime, timezone
 
 from api.errors import ApiException, TASK_CANCELLED, TASK_NOT_FOUND
 from storage.repositories import task_repo
+
+logger = logging.getLogger(__name__)
 
 # 阶段定义：(阶段名, 进度值, 默认说明)
 # 进度是「阶段映射值」，不是精确百分比，前端不要用它推算剩余时间
@@ -94,11 +97,22 @@ class TaskService:
         self._lock = threading.Lock()
 
     def _persist(self, task: Task) -> None:
-        """写穿到数据库。失败不阻塞状态更新（内存仍是准的）。"""
+        """写穿到数据库。
+
+        失败**不阻塞状态更新**（内存仍是准的，API 返回不会失败），
+        但**不能静默吞掉** —— 否则重启后任务消失，而日志里什么都没有。
+
+        当前处理：
+            记一条 warning 到任务上，让 GET /generations/{id} 能看到
+            "持久化失败"。这样问题至少是可见的，不是无声的。
+        """
         try:
             task_repo.save(task)
-        except Exception:                                  # noqa: BLE001
-            pass
+        except Exception as exc:                           # noqa: BLE001
+            msg = f"状态持久化失败（{type(exc).__name__}），重启后该任务可能丢失"
+            if msg not in task.warnings:
+                task.warnings.append(msg)
+            logger.error("task %s 持久化失败: %s", task.task_id, exc)
 
     def create(self, query: str, depth: str) -> Task:
         task = Task(task_id=new_id("task"), query=query.strip(), depth=depth)
@@ -158,6 +172,18 @@ class TaskService:
                 self._persist(task)
 
     def complete(self, task_id: str, result: dict, warnings: list[str] | None = None) -> None:
+        """收尾。
+
+        `warnings` 的语义：
+            None  → **沿用任务上已有的 warning**（默认，别传 None 又指望清空）
+            []    → 明确清空
+            [...] → 覆盖
+
+        为什么不能写成 `task.warnings = warnings or []`：
+            检索、音频阶段都用 set_fields(warnings=[...]) 往任务上写过 warning，
+            complete() 如果不带参数就把它们抹掉，结果是
+            渠道失败 / 音频部分失败的任务最后显示 completed，warnings 也丢了。
+        """
         with self._lock:
             task = self._tasks.get(task_id)
             if task is None or task.cancelled:
@@ -165,12 +191,14 @@ class TaskService:
             for s in task.stages:
                 if s["status"] == "running":
                     s["status"] = "completed"
-            task.status = "partial_failed" if warnings else "completed"
+
+            effective = task.warnings if warnings is None else warnings
+            task.status = "partial_failed" if effective else "completed"
             task.progress = 100
             task.current_stage = "completed"
-            task.message = "已完成（部分来源未响应）" if warnings else "已完成"
+            task.message = "已完成（部分来源未响应）" if effective else "已完成"
             task.result = result
-            task.warnings = warnings or []
+            task.warnings = list(effective or [])
             task.package_id = result.get("package_id")
             task.script_id = result.get("script_id")
             task.updated_at = _now()

@@ -186,6 +186,12 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                             "claims_without_analysis": build_report.claims_without_analysis,
                             "not_selected_claim_ids": build_report.not_selected_claim_ids,
                             "not_selected_reasons": build_report.not_selected_reasons,
+                            # 候选级原因：能回答「这条 Evidence 为什么被延后」。
+                            # 截断到 30 条 —— 完整列表可能有上百条，Trace 会爆。
+                            "candidate_allocations": dict(
+                                list(build_report.candidate_allocations.items())[:30]
+                            ),
+                            "candidate_allocations_total": len(build_report.candidate_allocations),
                         })
                 if not cache_hit:
                     save_package(pkg)

@@ -223,3 +223,61 @@ def test_ask_returns_placeholder(client):
     d = client.post(f"{P}/packages/{pid}/questions", json={"question": "倒飞怎么解释"}).json()["data"]
     assert d["placeholder"] is True
     assert d["answer"]["text"]
+
+
+# ---------------- 回归：warnings 不能在收尾时被抹掉 ----------------
+
+def test_retrieval_warning_survives_completion(client):
+    """检索阶段写了 warning，任务收尾时必须还是 partial_failed。
+
+    曾经 complete() 用 `task.warnings = warnings or []`，
+    把前面 set_fields 写的 warning 清空，任务显示 completed。
+    前端据此如实展示的能力就没了。
+    """
+    from services.task_service import task_service
+
+    t = task_service.create("测试问题", "beginner")
+    task_service.set_fields(t.task_id, warnings=["检索有渠道失败：global 502"])
+    task_service.complete(t.task_id, {"package_id": "kp_x", "script_id": "sc_x"})
+
+    got = task_service.get(t.task_id)
+    assert got.status == "partial_failed"
+    assert any("global 502" in w for w in got.warnings)
+
+
+def test_audio_partial_failure_survives_completion(client):
+    """音频部分失败的 warning 也要留住，且成功帧的音频不能丢。"""
+    from services.task_service import task_service
+
+    t = task_service.create("音频测试", "beginner")
+    task_service.set_fields(t.task_id, warnings=["音频生成 partial_failed，部分帧无音频"])
+    task_service.complete(t.task_id, {"package_id": "kp_y", "script_id": "sc_y"})
+
+    got = task_service.get(t.task_id)
+    assert got.status == "partial_failed"
+    assert any("音频" in w for w in got.warnings)
+
+
+def test_no_warning_still_completed(client):
+    """没有 warning 时不能被误判成 partial_failed。"""
+    from services.task_service import task_service
+
+    t = task_service.create("干净任务", "beginner")
+    task_service.complete(t.task_id, {"package_id": "kp_z", "script_id": "sc_z"})
+
+    got = task_service.get(t.task_id)
+    assert got.status == "completed"
+    assert got.warnings == []
+
+
+def test_explicit_empty_warnings_clears(client):
+    """显式传 [] 表示明确清空 —— 语义要与「不传」区分开。"""
+    from services.task_service import task_service
+
+    t = task_service.create("清空测试", "beginner")
+    task_service.set_fields(t.task_id, warnings=["临时警告"])
+    task_service.complete(t.task_id, {}, warnings=[])
+
+    got = task_service.get(t.task_id)
+    assert got.status == "completed"
+    assert got.warnings == []

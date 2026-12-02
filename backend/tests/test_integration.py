@@ -426,10 +426,10 @@ def test_second_round_prioritizes_uncovered_direction_without_predicting_relatio
 
     _, rep = match_evidence([claim], evidences, max_pairs=3)
 
-    reason = rep.candidate_allocations["c1|ev_002"]
+    reason = rep.candidate_allocations["c1::ev_002"]
     assert "补充尚未覆盖的方向（候选材料待判，非预判关系）" in reason
-    assert "c1|ev_003" in rep.candidate_allocations
-    assert rep.candidate_allocations["c1|ev_003"].startswith("未入选：")
+    assert "c1::ev_003" in rep.candidate_allocations
+    assert rep.candidate_allocations["c1::ev_003"].startswith("未入选：")
 
 
 def test_second_round_uses_first_round_judgment_to_seek_opposite_direction(monkeypatch):
@@ -472,10 +472,10 @@ def test_second_round_uses_first_round_judgment_to_seek_opposite_direction(monke
     # 第一轮实际判为 refutes，第二轮应优先探查 supports，而不是继续找反驳措辞。
     assert len(calls) == 2
     assert [evidence.evidence_id for _, evidence in calls[1]] == ["ev_005"]
-    assert report.candidate_allocations["c1|ev_005"].startswith(
+    assert report.candidate_allocations["c1::ev_005"].startswith(
         "补充尚未覆盖的方向"
     )
-    assert report.candidate_allocations["c1|ev_002"].startswith("未入选：")
+    assert report.candidate_allocations["c1::ev_002"].startswith("未入选：")
 
 
 def test_caller_cannot_raise_analysis_or_call_budget(monkeypatch):

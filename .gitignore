@@ -25,3 +25,7 @@ backend/_data/
 
 # 音频文件（运行时生成，体积大不入库）
 data/audio/
+
+# 测试临时音频
+backend/tests/_tmp_audio/
+backend/tests/*.db

@@ -18,7 +18,7 @@ from generation import generate_script, validate_script
 from services.cache_service import lookup_package, store_package
 from storage.repositories import trace_repo
 from services.mock_data import build_mock_package
-from services.store import get_package, save_package, save_script
+from services.store import get_package, save_package, save_script, get_script
 from services.task_service import task_service
 
 # 每个阶段的模拟耗时（秒）。真实实现里这些时间由检索和模型调用决定。
@@ -201,6 +201,43 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 validate_script(script, pkg)   # 生成后自检，不合法就让任务失败
                 save_script(script)
                 task_service.set_fields(task_id, script_id=script.script_id)
+
+            if stage == "generating_audio":
+                # 音频生成。TTS_ENABLED=1 时走真实 Provider → Storage 链路，
+                # 否则走无音频模式（不调用任何供应商）。
+                #
+                # 只记录稳定的阶段信息。**不自己统计 scenes_ok / scenes_failed** ——
+                # 那些属于 B 的 AudioReport 字段，等 C-M2-3 按正式契约持久化。
+                script_id = task_service.get(task_id).script_id
+                sc = get_script(script_id) if script_id else None
+                if sc is None:
+                    raise RuntimeError("脚本缺失，无法生成音频")
+
+                tts_on = os.environ.get("TTS_ENABLED", "0").strip() in ("1", "true", "yes")
+                if tts_on:
+                    from services.tts_service import apply_audio
+                    voice = os.environ.get("TTS_VOICE", "").strip()
+
+                    # 未配置供应商会抛 ProviderNotConfiguredError，
+                    # 让它冒到外层转成 failed —— 不静默降级成无音频。
+                    audio_rep = apply_audio(sc, voice=voice, no_audio=False)
+                    stage_detail = {
+                        "audio_mode": "real",
+                        "status": audio_rep.status,
+                    }
+                    if audio_rep.status != "completed":
+                        # 部分或全部失败：加 warning，任务会落成 partial_failed
+                        existing = task_service.get(task_id).warnings or []
+                        task_service.set_fields(
+                            task_id,
+                            warnings=[*existing, f"音频生成 {audio_rep.status}，部分帧无音频"][:8],
+                        )
+                    save_script(sc)          # 回填的 audio_url 要落库
+                else:
+                    from services.tts_service import apply_audio
+                    apply_audio(sc, no_audio=True)
+                    stage_detail = {"audio_mode": "none", "status": "no_audio"}
+                    save_script(sc)
 
             elapsed = int((time.perf_counter() - t0) * 1000)
             task_service.finish_stage(task_id, elapsed)

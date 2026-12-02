@@ -45,6 +45,23 @@ VALID_RELATIONS = set(RELATION_LABELS.keys())
 MAX_DEEP_ANALYSIS_CLAIMS = 12
 
 
+def _direction_hint(text: str) -> str:
+    """Return a cautious lexical cue, not a predicted relation label."""
+    lowered = (text or "").lower()
+    if any(cue in lowered for cue in (
+        "不支持", "不成立", "不能", "无法", "并非", "不一定", "未必", "缺乏",
+        "相反", "不适合", "并不", "而非", "不是", "否定", "错误", "局限",
+        "不足", "无关", "cannot", "never", "not ", "no ",
+    )):
+        return "counterevidence_wording"
+    if any(cue in lowered for cue in (
+        "能够", "可以", "有助于", "导致", "产生", "来源", "支持", "确认", "证明",
+        "明确", "确实", "提升", "改善", "适合", "contribute", "supports", "causes",
+    )):
+        return "affirmative_wording"
+    return "unknown_wording"
+
+
 def _select_claims_for_deep_analysis(
     claims: list[Claim],
     by_claim: dict[str, list[Candidate]],
@@ -110,10 +127,16 @@ class MatchReport:
     candidate_pairs_analyzed: int = 0
     candidate_pairs_deferred: int = 0
     budget_truncated: bool = False
-    unselected_claim_ids: list[str] = field(default_factory=list)
+    not_selected_claim_ids: list[str] = field(default_factory=list)
+    not_selected_reasons: dict[str, str] = field(default_factory=dict)
     candidate_allocations: dict[str, str] = field(default_factory=dict)
 
     errors: list[str] = field(default_factory=list)
+
+    @property
+    def unselected_claim_ids(self) -> list[str]:
+        """Backward-compatible alias for existing in-process callers."""
+        return self.not_selected_claim_ids
 
     def to_dict(self) -> dict:
         return {
@@ -136,7 +159,8 @@ class MatchReport:
             "candidate_pairs_deferred": self.candidate_pairs_deferred,
             "budget_truncated": self.budget_truncated,
             "errors": self.errors,
-            "unselected_claim_ids": self.unselected_claim_ids,
+            "not_selected_claim_ids": self.not_selected_claim_ids,
+            "not_selected_reasons": self.not_selected_reasons,
             "candidate_allocations": self.candidate_allocations,
         }
 
@@ -169,90 +193,233 @@ def match_evidence(
     candidates = retrieve_candidates(claims, evidences, top_n=top_n)
     report.candidate_count = len(candidates)
     report.candidate_pairs_total = len(candidates)
-    if not candidates:
-        return [], report
+    effective_max_pairs = min(MAX_PAIRS, max(0, max_pairs))
+    by_claim: dict[str, list[Candidate]] = {}
+    for candidate in candidates:
+        by_claim.setdefault(candidate.claim_id, []).append(candidate)
+    for items in by_claim.values():
+        items.sort(key=lambda item: item.score, reverse=True)
 
-    # 预算分配：先保证覆盖，再按分数分配剩余
-    #
-    # 如果按全局分数取前 N 对，低分 Claim 会一条都分不到（Q1-a）。
-    # 改成两轮：
-    #   第一轮 每条 Claim 先拿 base 个候选（覆盖）
-    #   第二轮 剩余预算按分数分配（深度）
-    deferred = []
-    if len(candidates) > max_pairs:
-        by_claim: dict[str, list] = {}
-        for c in candidates:
-            by_claim.setdefault(c.claim_id, []).append(c)
-        for items in by_claim.values():
-            items.sort(key=lambda x: x.score, reverse=True)
+    claim_objects = [claim for claim in claims if claim.claim_id in by_claim]
+    deep_claims, _ = _select_claims_for_deep_analysis(
+        claim_objects, by_claim
+    )
+    deep_ids = {claim.claim_id for claim in deep_claims}
+    for claim in claims:
+        if claim.claim_id not in deep_ids:
+            if claim.claim_id in by_claim:
+                reason = "Claim 选择上限为 12，按主题/类型轮转后未入选"
+            else:
+                reason = "没有召回候选材料，未进入关系分析"
+            report.not_selected_claim_ids.append(claim.claim_id)
+            report.not_selected_reasons[claim.claim_id] = reason
 
-        claim_objects = [c for c in claims if c.claim_id in by_claim]
-        deep_claims, unselected_ids = _select_claims_for_deep_analysis(
-            claim_objects,
-            by_claim,
+    deferred: list[Candidate] = [
+        candidate
+        for cid, items in by_claim.items()
+        if cid not in deep_ids
+        for candidate in items
+    ]
+    active_by_claim = {
+        cid: items for cid, items in by_claim.items() if cid in deep_ids
+    }
+    claim_by_id = {claim.claim_id: claim for claim in claims}
+    evidence_by_id = {ev.evidence_id: ev for ev in evidences}
+    selected: list[Candidate] = []
+    second_round: list[Candidate] = []
+    first_round: list[Candidate] = []
+    first_judged: list[dict] = []
+    first_errors: list[str] = []
+    second_round_reasons: dict[tuple[str, str], str] = {}
+    base_keys: dict[str, set[str]] = {}
+    selected_directions: dict[str, set[str]] = {}
+
+    if len(candidates) - len(deferred) > effective_max_pairs:
+        base = min(
+            BASE_QUOTA_PER_CLAIM,
+            effective_max_pairs // max(len(active_by_claim), 1),
         )
-        report.unselected_claim_ids = unselected_ids
-
-        deep_ids = {c.claim_id for c in deep_claims}
-        for items in list(by_claim.values()):
-            cid = items[0].claim_id if items else ""
-            if cid not in deep_ids:
-                deferred.extend(items)
-                by_claim.pop(cid, None)
-
-        # 第一轮：入选 Claim 各拿基础配额；基础配额不得因候选分数垄断。
-        base = min(BASE_QUOTA_PER_CLAIM, max_pairs // max(len(by_claim), 1))
-        selected = []
-        base_keys: dict[str, set[str]] = {}
-        for cid, items in by_claim.items():
+        for cid, items in active_by_claim.items():
             first = items[:base]
             selected.extend(first)
+            first_round.extend(first)
             del items[:base]
-            base_keys[cid] = {
-                ev.independence_key
-                for ev in evidences
-                if ev.evidence_id in {x.evidence_id for x in first}
-                and ev.independence_key
-            }
+            base_keys[cid] = set()
+            selected_directions[cid] = set()
+            for candidate in first:
+                evidence = evidence_by_id.get(candidate.evidence_id)
+                if evidence and evidence.independence_key:
+                    base_keys[cid].add(evidence.independence_key)
+                hint = _direction_hint(evidence.content if evidence else "")
+                direction_note = {
+                    "counterevidence_wording": "可能涉及反向论据措辞",
+                    "affirmative_wording": "可能涉及支持性措辞",
+                    "unknown_wording": "未识别方向措辞",
+                }[hint]
+                report.candidate_allocations[
+                    f"{candidate.claim_id}|{candidate.evidence_id}"
+                ] = (
+                    f"首轮基础覆盖；{direction_note}，候选关系待判"
+                    f"（分数 {candidate.score:.2f}）"
+                )
 
-        remaining = max_pairs - len(selected)
-        rest = [c for items in by_claim.values() for c in items]
+        if allow_llm and first_round:
+            first_pairs = [
+                (claim_by_id[cand.claim_id], evidence_by_id[cand.evidence_id])
+                for cand in first_round
+                if cand.claim_id in claim_by_id and cand.evidence_id in evidence_by_id
+            ]
+            first_judged, first_errors = classify_relations(first_pairs)
+            for item in first_judged:
+                relation = item.get("relation")
+                confidence = item.get("confidence")
+                cid = item.get("claim_id")
+                if (
+                    relation in ("supports", "refutes")
+                    and cid in selected_directions
+                    and isinstance(confidence, (int, float))
+                    and 0.0 <= confidence <= 1.0
+                ):
+                    status, _ = _decide_status(relation, confidence)
+                    if status == "accepted":
+                        selected_directions[cid].add(relation)
 
-        # 第二轮优先级：
-        # 1. 不同 independence_key，补独立来源
-        # 2. 当前候选覆盖较少的低覆盖 Claim
-        # 3. 最后才按候选分数
-        coverage_count = {cid: len(items) for cid, items in by_claim.items()}
-        evidence_by_id = {ev.evidence_id: ev for ev in evidences}
+        # M1 总计最多三批。第一轮反馈越少，第二轮可用批次数越多。
+        first_batches = (len(first_round) + BATCH_SIZE - 1) // BATCH_SIZE
+        remaining_batches = max(0, MAX_BATCHES - first_batches)
+        remaining = min(
+            remaining_batches * BATCH_SIZE,
+            max(0, effective_max_pairs - len(selected)),
+        )
+        rest = [candidate for items in active_by_claim.values() for candidate in items]
+        coverage_count = {
+            cid: sum(1 for candidate in selected if candidate.claim_id == cid)
+            for cid in active_by_claim
+        }
 
         def allocation_key(candidate: Candidate) -> tuple:
-            ev = evidence_by_id.get(candidate.evidence_id)
-            key = ev.independence_key if ev else ""
-            independent = 0 if key and key not in base_keys.get(candidate.claim_id, set()) else 1
-            low_coverage = coverage_count.get(candidate.claim_id, 0)
-            return independent, low_coverage, -candidate.score
-
-        rest.sort(key=allocation_key)
-        second = rest[:max(remaining, 0)]
-        selected.extend(second)
-        delayed = rest[max(remaining, 0):]
-        deferred.extend(delayed)
-
-        for candidate in second:
-            ev = evidence_by_id.get(candidate.evidence_id)
-            key = ev.independence_key if ev else ""
-            independent = key not in base_keys.get(candidate.claim_id, set())
-            reason = "补充独立来源" if independent else "补充低覆盖或候选方向"
-            report.candidate_allocations[candidate.evidence_id] = (
-                f"{candidate.claim_id}: {reason}; 候选分数 {candidate.score:.2f}"
+            evidence = evidence_by_id.get(candidate.evidence_id)
+            hint = _direction_hint(evidence.content if evidence else "")
+            target_direction = {
+                "counterevidence_wording": "refutes",
+                "affirmative_wording": "supports",
+            }.get(hint)
+            direction_gap = 0 if (
+                target_direction
+                and target_direction not in selected_directions.get(candidate.claim_id, set())
+            ) else 1
+            independence_key = evidence.independence_key if evidence else ""
+            independent = (
+                0 if independence_key
+                and independence_key not in base_keys.get(candidate.claim_id, set())
+                else 1
+            )
+            return (
+                direction_gap,
+                independent,
+                coverage_count.get(candidate.claim_id, 0),
+                -candidate.score,
             )
 
-        candidates = selected
-        report.candidate_pairs_deferred = len(deferred)
-        report.budget_truncated = True
+        while rest and len(second_round) < remaining:
+            rest.sort(key=allocation_key)
+            candidate = rest.pop(0)
+            second_round.append(candidate)
+            evidence = evidence_by_id.get(candidate.evidence_id)
+            hint = _direction_hint(evidence.content if evidence else "")
+            target_direction = {
+                "counterevidence_wording": "refutes",
+                "affirmative_wording": "supports",
+            }.get(hint)
+            direction_gap = bool(
+                target_direction
+                and target_direction not in selected_directions.get(candidate.claim_id, set())
+            )
+            independence_key = evidence.independence_key if evidence else ""
+            independent = bool(
+                independence_key
+                and independence_key not in base_keys.get(candidate.claim_id, set())
+            )
+            if direction_gap:
+                reason = "补充尚未覆盖的方向（候选材料待判，非预判关系）"
+            elif independent:
+                reason = "补充独立来源"
+            else:
+                reason = "补充低覆盖 Claim"
+            second_round_reasons[
+                (candidate.claim_id, candidate.evidence_id)
+            ] = reason
+            if independence_key:
+                base_keys.setdefault(candidate.claim_id, set()).add(independence_key)
+            coverage_count[candidate.claim_id] = (
+                coverage_count.get(candidate.claim_id, 0) + 1
+            )
+        selected.extend(second_round)
+        deferred.extend(rest)
+
+    else:
+        selected = [
+            candidate
+            for cid, items in active_by_claim.items()
+            for candidate in items
+        ]
+        for cid in active_by_claim:
+            selected_directions[cid] = set()
+            base_keys[cid] = set()
+        for candidate in selected:
+            evidence = evidence_by_id.get(candidate.evidence_id)
+            if evidence and evidence.independence_key:
+                base_keys[candidate.claim_id].add(evidence.independence_key)
+
+    second_keys = {
+        (candidate.claim_id, candidate.evidence_id) for candidate in second_round
+    }
+    for candidate in selected:
+        allocation_key = f"{candidate.claim_id}|{candidate.evidence_id}"
+        if allocation_key in report.candidate_allocations:
+            continue
+        if (candidate.claim_id, candidate.evidence_id) in second_keys:
+            reason = second_round_reasons[
+                (candidate.claim_id, candidate.evidence_id)
+            ]
+            report.candidate_allocations[allocation_key] = (
+                f"{reason}；候选分数 {candidate.score:.2f}"
+            )
+        else:
+            evidence = evidence_by_id.get(candidate.evidence_id)
+            hint = _direction_hint(evidence.content if evidence else "")
+            direction_note = {
+                "counterevidence_wording": "可能涉及反向论据措辞",
+                "affirmative_wording": "可能涉及支持性措辞",
+                "unknown_wording": "未识别方向措辞",
+            }[hint]
+            report.candidate_allocations[allocation_key] = (
+                f"预算内候选均入选；{direction_note}，候选关系待判"
+                f"（分数 {candidate.score:.2f}）"
+            )
+
+    for candidate in deferred:
+        cid_eid = f"{candidate.claim_id}|{candidate.evidence_id}"
+        if candidate.claim_id not in deep_ids:
+            reason = "所属 Claim 未入选（Claim 上限 12）"
+        else:
+            evidence = evidence_by_id.get(candidate.evidence_id)
+            hint = _direction_hint(evidence.content if evidence else "")
+            if hint != "unknown_wording" and hint not in selected_directions.get(candidate.claim_id, set()):
+                reason = "候选可补充尚未覆盖的方向，但预算已用尽"
+            else:
+                reason = "候选因关系分析预算已用尽而递延"
+        report.candidate_allocations[cid_eid] = (
+            f"未入选：{reason}；候选分数 {candidate.score:.2f}"
+        )
+
+    report.candidate_pairs_deferred = len(deferred)
+    report.budget_truncated = bool(deferred)
+    candidates = selected
+    if deferred:
         report.errors.append(
-            f"候选 {report.candidate_pairs_total} 对超过预算 {max_pairs} 对："
-            f"每条 Claim 先分 {base} 个保证覆盖，剩余按分数分配，"
+            f"候选 {report.candidate_pairs_total} 对，分析上限为 "
+            f"{effective_max_pairs} 对且每次最多分析 12 条 Claim；"
             f"{len(deferred)} 对标为待分析"
         )
 
@@ -290,8 +457,17 @@ def match_evidence(
     pairs = [(by_claim[c.claim_id], by_evidence[c.evidence_id])
              for c in candidates
              if c.claim_id in by_claim and c.evidence_id in by_evidence]
-
-    judged, errors = classify_relations(pairs)
+    first_keys = {
+        (candidate.claim_id, candidate.evidence_id)
+        for candidate in first_round
+    }
+    remaining_pairs = [
+        pair for pair in pairs
+        if (pair[0].claim_id, pair[1].evidence_id) not in first_keys
+    ]
+    later_judged, later_errors = classify_relations(remaining_pairs)
+    judged = first_judged + later_judged
+    errors = first_errors + later_errors
     report.errors.extend(errors)
     report.candidate_pairs_analyzed = len(pairs)
 
@@ -377,7 +553,10 @@ def match_evidence(
         if "supports" in rels and "refutes" in rels
     }
     if conflicted:
-        report.errors.append(f"检测到 {len(conflicted)} 个来源内部同时存在支持与反驳，已标记待复核")
+        report.errors.append(
+            f"检测到 {len(conflicted)} 个来源内部同时存在支持与反驳；"
+            "该来源不会计入有效支持数或反驳数"
+        )
 
     # 统计。
     # relation_counts 只统计「模型真实判断过」的关系。

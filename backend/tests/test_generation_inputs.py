@@ -290,13 +290,14 @@ def test_failed_plan_falls_back_to_a_legal_script(monkeypatch):
 
 
 def test_finalized_package_passes_assert_ready_and_generates():
-    """正常 finalize 的包 assert_ready 通过，且生成脚本合法。
-
-    注意：生成器入口不调用 assert_ready —— 真实包 JSON 反序列化后私有指纹
-    丢失会误报（见给 A 的反馈文档）。这里验证「包本身没问题」，
-    不把 A 的序列化缺陷变成 B 的运行时拒绝。
-    """
+    """序列化往返后仍通过 assert_ready，且可用于 Script Generator。"""
     pkg = _pkg(claims=[_claim()], evidence=[_evidence()]).finalize()
-    pkg.assert_ready()
-    script = generate_script(pkg, "professional")
-    _assert_legal(script, pkg)
+    serialized = pkg.model_dump_json()
+    assert "finalization_fingerprint" not in serialized
+    restored = type(pkg).model_validate_json(serialized)
+    restored.assert_ready()
+    script = generate_script(restored, "professional")
+    _assert_legal(script, restored)
+    restored.evidence[0].content += "后续变更"
+    with pytest.raises(RuntimeError, match="状态已过期"):
+        restored.assert_ready()

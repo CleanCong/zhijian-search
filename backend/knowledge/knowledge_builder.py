@@ -68,6 +68,7 @@ class BuildReport:
     claims_without_analysis: list[str] = field(default_factory=list)
     not_selected_claim_ids: list[str] = field(default_factory=list)
     not_selected_reasons: dict[str, str] = field(default_factory=dict)
+    candidate_allocations: dict[str, str] = field(default_factory=dict)
     llm_calls: int = 0
     elapsed_ms: int = 0
     errors: list[str] = field(default_factory=list)
@@ -90,6 +91,7 @@ class BuildReport:
             "claims_without_analysis": self.claims_without_analysis,
             "not_selected_claim_ids": self.not_selected_claim_ids,
             "not_selected_reasons": self.not_selected_reasons,
+            "candidate_allocations": self.candidate_allocations,
             "llm_calls": self.llm_calls,
             "elapsed_ms": self.elapsed_ms,
             "errors": self.errors,
@@ -222,8 +224,9 @@ def build_knowledge_package(
     report.per_claim_analyzed = dict(match_rep.per_claim_analyzed)
     report.per_claim_deferred = dict(match_rep.per_claim_deferred)
     report.claims_without_analysis = list(match_rep.claims_without_analysis)
-    report.not_selected_claim_ids = list(getattr(match_rep, "not_selected_claim_ids", []))
-    report.not_selected_reasons = dict(getattr(match_rep, "not_selected_reasons", {}))
+    report.not_selected_claim_ids = list(match_rep.not_selected_claim_ids)
+    report.not_selected_reasons = dict(match_rep.not_selected_reasons)
+    report.candidate_allocations = dict(match_rep.candidate_allocations)
     report.llm_calls += (match_rep.candidate_pairs_analyzed + 11) // 12
     if match_rep.budget_truncated:
         report.budget_truncated = True

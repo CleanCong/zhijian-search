@@ -68,6 +68,32 @@ def test_pending_is_not_coverage_support():
     assert result.state == "证据不足"
 
 
+def test_absent_counterevidence_or_qualifiers_is_not_reported_as_a_gap():
+    claim = Claim(
+        claim_id="c1",
+        claim_text="压力差能够产生升力",
+        claim_type="fact",
+    )
+    evidence = [ev("e1", "k1"), ev("e2", "k2")]
+    relations = [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports"),
+        ClaimEvidence(claim_id="c1", evidence_id="e2", relation="supports"),
+    ]
+    package = KnowledgePackage(
+        package_id="kp",
+        query="q",
+        claims=[claim],
+        evidence=evidence,
+        claim_evidences=relations,
+    ).finalize()
+
+    result = CoverageChecker().check(package)
+    assert result.state == "充分覆盖"
+    assert result.missing_counterevidence_claim_ids == []
+    assert result.missing_qualifier_claim_ids == []
+    assert result.evidence_gaps == []
+
+
 def test_consensus_keeps_claim_ids_and_disputes():
     supported = Claim(claim_id="c1", claim_text="支持观点")
     disputed = Claim(claim_id="c2", claim_text="争议观点")

@@ -21,6 +21,7 @@ from models import Claim, ClaimEvidence, Evidence, KnowledgePackage  # noqa: E40
 from models.claim import evaluate_claim_evidence  # noqa: E402
 from evidence import evidence_matcher
 from evidence.evidence_matcher import match_evidence  # noqa: E402
+from evidence.candidate_retriever import Candidate  # noqa: E402
 from evidence.claim_extractor import extract_claims  # noqa: E402
 from evidence.claim_merger import merge_claims  # noqa: E402
 
@@ -201,6 +202,44 @@ def test_refute_creates_disputed(monkeypatch):
     assert pkg.internal_conflicts == 0
 
 
+def test_same_source_conflict_survives_package_finalize_without_counting():
+    claim = Claim(claim_id="c_same_source", claim_text="机翼压力差产生升力")
+    support = ev(0)
+    refute = ev(1)
+    refute.independence_key = support.independence_key
+    relations = [
+        ClaimEvidence(
+            claim_id=claim.claim_id,
+            evidence_id=support.evidence_id,
+            relation="supports",
+            confidence=0.92,
+            review_status="accepted",
+        ),
+        ClaimEvidence(
+            claim_id=claim.claim_id,
+            evidence_id=refute.evidence_id,
+            relation="refutes",
+            confidence=0.91,
+            review_status="accepted",
+        ),
+    ]
+
+    package = KnowledgePackage(
+        package_id="kp_same_source_conflict",
+        query="飞机为什么能飞",
+        claims=[claim],
+        evidence=[support, refute],
+        claim_evidences=relations,
+    ).finalize()
+
+    package.assert_ready()
+    assert claim.evidence_status == "insufficient"
+    assert claim.independent_source_count == 0
+    assert claim.refuting_source_count == 0
+    assert package.internal_conflicts == 1
+    assert any("内部同时存在支持与反驳" in warning for warning in package.warnings)
+
+
 def test_no_relations_means_insufficient(monkeypatch):
     evidences = [ev(0)]
     llm = FakeLLM({"claims": [claim_json()]})
@@ -345,6 +384,111 @@ def test_no_claim_starved_by_budget(monkeypatch):
         for c in claims
         if c.claim_id not in rep.unselected_claim_ids
     )
+
+
+def test_claim_cap_applies_even_when_candidates_fit_budget(monkeypatch):
+    claims = [
+        Claim(claim_id=f"c{i}", claim_text=f"机翼压力差产生升力第{i}种说法",
+              topic="飞机升力")
+        for i in range(13)
+    ]
+    evidences = [ev(0)]
+    patch_relations(monkeypatch, {})
+
+    _, rep = match_evidence(claims, evidences, max_pairs=36)
+
+    assert rep.candidate_pairs_total == 13
+    assert rep.candidate_pairs_analyzed == 12
+    assert rep.candidate_pairs_deferred == 1
+    assert len(rep.not_selected_claim_ids) == 1
+    excluded = rep.not_selected_claim_ids[0]
+    assert "上限为 12" in rep.not_selected_reasons[excluded]
+    assert rep.to_dict()["not_selected_claim_ids"] == rep.not_selected_claim_ids
+    assert rep.to_dict()["not_selected_reasons"][excluded]
+    assert len(rep.candidate_allocations) == 13
+
+
+def test_second_round_prioritizes_uncovered_direction_without_predicting_relation(monkeypatch):
+    claim = Claim(claim_id="c1", claim_text="压力差能够产生升力")
+    evidences = [
+        ev(0, "材料明确证明压力差能够产生升力。"),
+        ev(1, "材料支持压力差产生升力。"),
+        ev(2, "材料不能证明压力差产生升力。"),
+        ev(3, "材料补充了相关背景。"),
+        ev(4, "材料描述机翼和气流。"),
+    ]
+    candidates = [
+        Candidate("c1", f"ev_{i:03d}", score, [])
+        for i, score in enumerate([0.99, 0.90, 0.80, 0.70, 0.60])
+    ]
+    monkeypatch.setattr(evidence_matcher, "retrieve_candidates", lambda *_a, **_k: candidates)
+    patch_relations(monkeypatch, {})
+
+    _, rep = match_evidence([claim], evidences, max_pairs=3)
+
+    reason = rep.candidate_allocations["c1|ev_002"]
+    assert "补充尚未覆盖的方向（候选材料待判，非预判关系）" in reason
+    assert "c1|ev_003" in rep.candidate_allocations
+    assert rep.candidate_allocations["c1|ev_003"].startswith("未入选：")
+
+
+def test_second_round_uses_first_round_judgment_to_seek_opposite_direction(monkeypatch):
+    claim = Claim(claim_id="c1", claim_text="压力差能够产生升力")
+    evidences = [
+        ev(0, "材料支持压力差产生升力。"),
+        ev(1, "材料支持压力差产生升力的机制。"),
+        ev(2, "材料不能证明压力差产生升力。"),
+        ev(3, "相关背景内容。"),
+        ev(4, "另一个相关背景内容。"),
+        ev(5, "材料明确支持压力差产生升力。"),
+    ]
+    candidates = [
+        Candidate("c1", f"ev_{i:03d}", score, [])
+        for i, score in enumerate([0.99, 0.90, 0.80, 0.70, 0.60, 0.10])
+    ]
+    monkeypatch.setattr(evidence_matcher, "retrieve_candidates", lambda *_a, **_k: candidates)
+    calls = []
+
+    def classify(pairs):
+        calls.append(pairs)
+        if len(calls) == 1:
+            return [{
+                "claim_id": "c1",
+                "evidence_id": evidence.evidence_id,
+                "relation": "refutes",
+                "confidence": 0.92,
+                "rationale": "测试反驳方向",
+            } for _, evidence in pairs], []
+        return [{
+            "claim_id": claim.claim_id,
+            "evidence_id": evidence.evidence_id,
+            "relation": "mentions",
+            "confidence": 0.85,
+        } for claim, evidence in pairs], []
+
+    monkeypatch.setattr(evidence_matcher, "classify_relations", classify)
+    _, report = match_evidence([claim], evidences, max_pairs=3)
+
+    # 第一轮实际判为 refutes，第二轮应优先探查 supports，而不是继续找反驳措辞。
+    assert len(calls) == 2
+    assert [evidence.evidence_id for _, evidence in calls[1]] == ["ev_005"]
+    assert report.candidate_allocations["c1|ev_005"].startswith(
+        "补充尚未覆盖的方向"
+    )
+    assert report.candidate_allocations["c1|ev_002"].startswith("未入选：")
+
+
+def test_caller_cannot_raise_analysis_or_call_budget(monkeypatch):
+    claim = Claim(claim_id="c1", claim_text="机翼压力差产生升力")
+    evidences = [ev(i) for i in range(40)]
+    patch_relations(monkeypatch, {})
+
+    _, rep = match_evidence([claim], evidences, top_n=40, max_pairs=1000)
+
+    assert rep.candidate_pairs_total == 40
+    # 两阶段分配需要先看基础轮结果；剩余可用模型批次决定第二轮上限。
+    assert rep.candidate_pairs_analyzed == 26
+    assert rep.candidate_pairs_deferred == 14
 
 
 def test_base_quota_respected(monkeypatch):

@@ -165,8 +165,11 @@ class KnowledgePackage(BaseModel):
     # 同一来源内部自相矛盾的来源数，不能计入独立计数
     internal_conflicts: int = 0
 
-    # finalize 那一刻的证据/引用关系快照，用于识别「之后又变了」
     _finalized_fp: str | None = PrivateAttr(default=None)
+
+    def model_post_init(self, __context) -> None:
+        if self.finalized:
+            self._finalized_fp = self._fingerprint()
 
     # ---------- 派生视图 ----------
 
@@ -239,8 +242,18 @@ class KnowledgePackage(BaseModel):
             raise RuntimeError(
                 "finalize 之后 Evidence 或 Claim 引用关系发生变化，状态已过期，请重新 finalize()"
             )
-        # 展示置信必须与证据状态一致：不允许「模型说 high」就悄悄显示 high
+        by_id = {e.evidence_id: e for e in self.evidence}
         for c in self.claims:
+            evaluated = evaluate_claim_evidence(c, self.claim_evidences, by_id)
+            if (
+                c.evidence_status != evaluated["status"]
+                or c.independent_source_count != evaluated["independent_support_count"]
+                or c.refuting_source_count != evaluated["independent_refute_count"]
+            ):
+                raise RuntimeError(
+                    f"{c.claim_id} 的缓存证据状态与 ClaimEvidence 关系不一致；"
+                    "请重新 finalize()"
+                )
             expected = c.expected_display()
             if c.display_confidence != expected:
                 raise RuntimeError(

@@ -32,7 +32,7 @@ class CoverageResult:
 
 
 class CoverageChecker:
-    """识别问题、关键命题、单一证据、反方证据和限定条件缺口。"""
+    """识别证据缺口；不把未观察到的反证或限定条件推断为事实缺失。"""
 
     def check(self, package: KnowledgePackage) -> CoverageResult:
         if not package.claims:
@@ -44,8 +44,6 @@ class CoverageChecker:
         covered: list[str] = []
         missing: list[str] = []
         single: list[str] = []
-        no_counterevidence: list[str] = []
-        no_qualifiers: list[str] = []
 
         for claim in package.claims:
             if claim.evidence_status == "supported":
@@ -54,10 +52,6 @@ class CoverageChecker:
                 missing.append(claim.claim_id)
             if claim.evidence_status == "partially_supported":
                 single.append(claim.claim_id)
-            if claim.evidence_status != "disputed":
-                no_counterevidence.append(claim.claim_id)
-            if not claim.qualifiers and claim.claim_type in ("fact", "mechanism"):
-                no_qualifiers.append(claim.claim_id)
 
         disputed = [c.claim_id for c in package.claims if c.evidence_status == "disputed"]
         unresolved = [c.claim_id for c in package.claims if c.evidence_status in (
@@ -78,18 +72,12 @@ class CoverageChecker:
         for claim in package.claims:
             if claim.claim_id in missing:
                 gaps.append(f"{claim.claim_id}: 缺少足够独立证据")
-            if claim.claim_id in no_counterevidence:
-                gaps.append(f"{claim.claim_id}: 缺少反方证据")
-            if claim.claim_id in no_qualifiers:
-                gaps.append(f"{claim.claim_id}: 缺少适用限定条件")
 
         return CoverageResult(
             state=state,
             covered_claim_ids=covered,
             missing_evidence_claim_ids=missing,
             single_source_claim_ids=single,
-            missing_counterevidence_claim_ids=no_counterevidence,
-            missing_qualifier_claim_ids=no_qualifiers,
             unresolved_claim_ids=unresolved,
             evidence_gaps=gaps,
         )

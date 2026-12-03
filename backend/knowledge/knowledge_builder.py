@@ -265,8 +265,8 @@ def build_knowledge_package(
         consensus=consensus,
         unresolved_questions=unresolved,
         analogy=None,                      # M2: A2-6
-        glossary=[],                       # M2: A2-7
-        related_questions=[],              # M2: A2-8
+        glossary=[],                       # M3: A2-7（M2 范围冻结，明确延期）
+        related_questions=[],              # M3: A2-8（M2 范围冻结，明确延期）
     )
 
     # ⑦ finalize + 校验

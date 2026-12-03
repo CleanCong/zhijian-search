@@ -49,7 +49,7 @@ def health(request: Request) -> HealthResponse:
             features={
                 "generations": True,
                 "packages": True,
-                "dialogue": False,     # M2 才有
+                "dialogue": False,     # M3 才有（M2 范围冻结，明确延期）
                 "tts": _tts_enabled(),
                 # 前端是否已构建并挂载。B 用它判断 /app 能不能开
                 "frontend": _frontend_mounted(),

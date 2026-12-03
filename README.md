@@ -14,7 +14,7 @@
 Schema  v1.0 冻结
 ```
 
-详见 [`docs/team/阶段二/M1-验收归档.md`](docs/team/阶段二/M1-验收归档.md)。
+详见 [`docs/team/阶段二/M1-核心能力/验收/验收归档.md`](docs/team/阶段二/M1-核心能力/验收/验收归档.md)。
 
 ---
 
@@ -98,7 +98,7 @@ archive/      历史归档（旧方案产物，不参与当前产品）
 | 想了解 | 读 |
 |---|---|
 | 项目分几个阶段、怎么评审 | [`docs/team/项目总体规划.md`](docs/team/项目总体规划.md) |
-| 当前阶段要做什么 | [`docs/team/阶段二/`](docs/team/阶段二/) |
+| 当前阶段要做什么 | [`docs/team/阶段二/`](docs/team/阶段二/README.md) |
 | 数据契约（字段定义） | [`docs/team/契约/CONTRACTS.md`](docs/team/契约/CONTRACTS.md) |
 | 资源约束（LLM 预算等） | [`docs/team/契约/CONSTRAINTS.md`](docs/team/契约/CONSTRAINTS.md) |
 | 已知问题 | [`docs/team/已知问题清单.md`](docs/team/已知问题清单.md) |

@@ -41,6 +41,12 @@ def _register_builtin() -> None:
     真要用的时候错误明确。
     """
     from generation.providers.cosyvoice import build as build_cosyvoice
+    from generation.providers.mock import build as build_mock
+
+    # mock 不需要凭证，永远可用。**不能漏** ——
+    # 漏了的话 TTS_PROVIDER=mock 会报「未注册」，
+    # 测试和本地开发就都得连真实供应商。
+    register("mock", build_mock, requires_credentials=False)
 
     # requires_credentials=False：不让框架强制要 TTS_API_KEY。
     # 阿里云用户配的是 DASHSCOPE_API_KEY，要求他再配一份通用的没道理。

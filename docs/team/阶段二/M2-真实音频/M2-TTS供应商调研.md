@@ -134,8 +134,15 @@ OpenAI      中文自然度不如国内厂商；且用户提问内容要出境�
 
 **差异 0ms。** 按大小推算差 4ms，因为 ID3 头不算音频数据。
 
-这个才是真正的独立验证。已固化在
-`tests/test_audio_probe.py::test_mp3_duration_matches_mutagen`。
+这个才是真正的独立验证。两层覆盖：
+
+```
+构造音频的回归测试   tests/test_audio_probe.py::test_mp3_duration_matches_mutagen
+真实音频的验证脚本   scripts/verify_tts_duration.py（调真实 API，需网络）
+```
+
+真实音频用 `python scripts/verify_tts_duration.py` 重跑，
+输出就是上面那张表，容差 20ms。
 
 **仍缺的一项**：浏览器 `HTMLAudioElement.duration` 与
 `Scene.audio_duration_ms` 的对比。这需要 B 在真实浏览器里读，

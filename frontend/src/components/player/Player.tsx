@@ -1,4 +1,5 @@
 import { usePlayer } from './usePlayer'
+import { AUDIO_STATUS_LABEL, canRetryAudio } from './audioSync'
 import type { Depth, Script } from '../../types/ui'
 
 const DEPTHS: { key: Depth; label: string }[] = [
@@ -26,7 +27,8 @@ export default function Player({
 }) {
   const player = usePlayer('beginner', scripts)
   const scene = player.currentScene
-  const audioUnavailable = player.audioFailed && Boolean(scene.audio_url)
+  const status = player.audioStatus
+  const showRetry = canRetryAudio(status)
 
   return (
     <section className="player" aria-label="讲解播放器">
@@ -63,16 +65,23 @@ export default function Player({
         {/* 只用后端返回的 audio_url，不拼本地路径；无音频时不挂载元素。 */}
         {scene.audio_url && (
           <audio
+            key={player.audioNonce}
             ref={player.audioRef}
             src={scene.audio_url}
             preload="metadata"
-            onError={player.reportAudioError}
+            onCanPlay={player.handleAudioReady}
+            onError={(event) => player.reportAudioError(event.currentTarget.error?.code)}
             onEnded={player.handleAudioEnded}
           />
         )}
-        {audioUnavailable && (
-          <p className="audio-fallback" role="status">
-            音频暂时不可用，已切换为无声播放
+        {status && status !== 'playing' && (
+          <p className="audio-status" data-status={status} role="status">
+            <span>{AUDIO_STATUS_LABEL[status]}</span>
+            {showRetry && (
+              <button type="button" className="audio-retry" onClick={player.retryAudio}>
+                重试
+              </button>
+            )}
           </p>
         )}
       </div>

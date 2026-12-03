@@ -108,12 +108,37 @@
   color: var(--ink);
 }
 
-.audio-fallback {
+.audio-status {
   margin: 0;
   padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   font-size: 12px;
   text-align: center;
   color: var(--signal);
+  border-top: 1px solid var(--line);
+}
+
+.audio-status[data-status='loading'] {
+  color: var(--ink-faint);
+}
+
+.audio-retry {
+  border: 1px solid var(--signal);
+  background: none;
+  color: var(--signal);
+  border-radius: 3px;
+  padding: 2px 12px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.audio-retry:hover {
+  background: var(--signal);
+  color: var(--surface);
 }
 
 .timeline {

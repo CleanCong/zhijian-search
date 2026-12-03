@@ -13,7 +13,10 @@
     "test:display": "esbuild tests/knowledge-display.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/knowledge-display.cjs && node node_modules/.cache/knowledge-display.cjs",
     "test:completeness": "esbuild tests/completeness.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/completeness.cjs && node node_modules/.cache/completeness.cjs",
     "test:client": "esbuild tests/api-client.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/api-client.cjs && node node_modules/.cache/api-client.cjs",
-    "test:audio": "esbuild tests/audio-sync.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-sync.cjs && node node_modules/.cache/audio-sync.cjs"
+    "test:audio": "esbuild tests/audio-sync.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-sync.cjs && node node_modules/.cache/audio-sync.cjs",
+    "test:audio-status": "esbuild tests/audio-status.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-status.cjs && node node_modules/.cache/audio-status.cjs",
+    "test:task-url": "esbuild tests/task-url.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/task-url.cjs && node node_modules/.cache/task-url.cjs",
+    "test:drift": "esbuild tests/audio-drift.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-drift.cjs && node node_modules/.cache/audio-drift.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -19,6 +19,7 @@ import {
   type GenerationResult,
 } from './api/generation'
 import { ApiError } from './api/client'
+import { readTaskIdFromSearch, writeTaskIdToUrl } from './taskUrl'
 import type { Depth, Script } from './types/ui'
 import { normalizeScriptMap } from './types/ui'
 
@@ -35,6 +36,8 @@ export default function App() {
   const [taskId, setTaskId] = useState('')
   const [result, setResult] = useState<GenerationResult | null>(null)
   const [error, setError] = useState('')
+  // 区分失败来源：恢复失败重试=重新拉结果；生成失败重试=重新提交。
+  const [failedKind, setFailedKind] = useState<'generate' | 'restore' | ''>('')
   const cancelled = useRef(false)
 
   useEffect(
@@ -44,6 +47,32 @@ export default function App() {
     [],
   )
 
+  /** 取结果并填回；提交与刷新恢复共用。播放器天然从第 0 帧开始。 */
+  const loadResult = useCallback(async (id: string) => {
+    setStageLabel('正在取结果…')
+    const r = await getResult(id)
+    if (cancelled.current) return
+    setResult(r)
+    setPhase('done')
+  }, [])
+
+  // B-M2-1b：刷新后从 URL 恢复任务。任务通常已完成，直接取结果，不重新轮询。
+  useEffect(() => {
+    const id = readTaskIdFromSearch(window.location.search)
+    if (!id) return
+    setTaskId(id)
+    setPhase('running')
+    setStageLabel('正在恢复任务…')
+    loadResult(id).catch((exc: unknown) => {
+      if (cancelled.current) return
+      setPhase('failed')
+      setFailedKind('restore')
+      setError(
+        exc instanceof ApiError ? exc.message : (exc as Error).message || '恢复任务失败',
+      )
+    })
+  }, [loadResult])
+
   const submit = useCallback(
     async (raw: string) => {
       const q = raw.trim()
@@ -52,6 +81,7 @@ export default function App() {
       cancelled.current = false
       setPhase('running')
       setError('')
+      setFailedKind('')
       setResult(null)
       setStageLabel('正在创建任务…')
 
@@ -59,6 +89,8 @@ export default function App() {
         const task = await createGeneration({ query: q, depth: 'beginner' })
         const id = task.task_id
         setTaskId(id)
+        // B-M2-1b：写进 URL，刷新可恢复。replaceState 不污染历史。
+        writeTaskIdToUrl(id, window.location.search)
 
         const deadline = Date.now() + POLL_TIMEOUT_MS
         let last = task
@@ -76,6 +108,7 @@ export default function App() {
 
         if (last.status === 'failed') {
           setPhase('failed')
+          setFailedKind('generate')
           setError(
             (last.error as { message?: string } | undefined)?.message ??
               '生成失败，请重试',
@@ -83,13 +116,11 @@ export default function App() {
           return
         }
 
-        setStageLabel('正在取结果…')
-        const r = await getResult(id)
-        setResult(r)
-        setPhase('done')
+        await loadResult(id)
       } catch (exc) {
         if (cancelled.current) return
         setPhase('failed')
+        setFailedKind('generate')
         setError(
           exc instanceof ApiError
             ? exc.message
@@ -97,8 +128,29 @@ export default function App() {
         )
       }
     },
-    [phase],
+    [phase, loadResult],
   )
+
+  /**
+   * 失败重试：恢复失败 → 重新拉同一任务结果；生成失败 → 重新提交。
+   * 不用「URL 有无 task_id」判断（创建成功后 URL 里就有 id 了），用失败来源标记区分。
+   */
+  const retryFailed = useCallback(async () => {
+    if (failedKind === 'restore') {
+      const id = readTaskIdFromSearch(window.location.search)
+      if (id) {
+        cancelled.current = false
+        setPhase('running')
+        setError('')
+        await loadResult(id).catch((exc: unknown) => {
+          setPhase('failed')
+          setError(exc instanceof ApiError ? exc.message : (exc as Error).message || '恢复任务失败')
+        })
+        return
+      }
+    }
+    await submit(query)
+  }, [failedKind, loadResult, submit, query])
 
   // 单档脚本包装成三档 —— 后端 /result 只返回当前 depth 的脚本，
   // 切深度时走 switchDepth 重新拉。这里先用同一份，保证播放器不空。
@@ -144,9 +196,9 @@ export default function App() {
 
       {phase === 'failed' && (
         <div className="ask-error">
-          <strong>生成失败</strong>
+          <strong>{failedKind === 'restore' ? '任务不可用' : '生成失败'}</strong>
           <span>{error}</span>
-          <button type="button" onClick={() => void submit(query)}>
+          <button type="button" onClick={() => void retryFailed()}>
             重试
           </button>
         </div>

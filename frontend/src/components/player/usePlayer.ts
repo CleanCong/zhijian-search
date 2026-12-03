@@ -3,10 +3,13 @@ import scriptData from '../../mock/script.json'
 import type { Depth, Scene, Script } from '../../types/ui'
 import { normalizeScriptMap } from '../../types/ui'
 import {
+  audioStatusFor,
   canSyncAudio,
+  classifyAudioError,
   elapsedFromAudio,
   isSeekInScene,
   sceneAudioSeconds,
+  type AudioStatus,
 } from './audioSync'
 
 // 没有真实任务时用的演示脚本
@@ -31,7 +34,9 @@ export function usePlayer(
   const [depth, setDepth] = useState<Depth>(initialDepth)
   const [playing, setPlaying] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
-  const [audioFailed, setAudioFailed] = useState(false)
+  // B-M2-1a：四态替换原来的布尔 audioFailed。
+  const [audioPhase, setAudioPhase] = useState<AudioStatus>('loading')
+  const [audioNonce, setAudioNonce] = useState(0)
   const [seekRequest, setSeekRequest] = useState<{ ms: number; token: number } | null>(null)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -51,7 +56,9 @@ export function usePlayer(
   }, [scenes, elapsedMs])
 
   const currentScene = scenes[currentIndex]
-  const useAudioClock = canSyncAudio(currentScene) && !audioFailed
+  // 只有真正能播（ready）才让音频驱动时间轴；loading/failed/unsupported 一律走计时器，不阻塞播放。
+  const useAudioClock = canSyncAudio(currentScene) && audioPhase === 'playing'
+  const audioStatus = audioStatusFor(currentScene, audioPhase)
 
   // 无音频帧：沿用计时器。起点只在播放开始/切帧时读取，不随进度重建。
   useEffect(() => {
@@ -94,16 +101,16 @@ export function usePlayer(
     const audio = audioRef.current
     if (!audio) return
     if (playing && useAudioClock) {
-      void audio.play().catch(() => setAudioFailed(true))
+      void audio.play().catch(() => setAudioPhase('failed'))
     } else {
       audio.pause()
     }
   }, [playing, useAudioClock, currentScene?.audio_url])
 
-  // 换帧或换深度时清除旧的失败记录，给新音频一次机会。
+  // 换帧或换深度时重置为 loading，给新音频一次机会。
   useEffect(() => {
-    setAudioFailed(false)
-  }, [currentScene?.scene_id, depth])
+    setAudioPhase('loading')
+  }, [currentScene?.scene_id, currentScene?.audio_url, depth])
 
   // 切帧后把音频定位到「全局位置 - 本帧起点」，不是全局位置本身。
   useEffect(() => {
@@ -150,7 +157,7 @@ export function usePlayer(
     elapsedRef.current = 0
     setElapsedMs(0)
     setPlaying(false)
-    setAudioFailed(false)
+    setAudioPhase('loading')
     setSeekRequest(null)
   }
 
@@ -161,7 +168,19 @@ export function usePlayer(
     if (currentScene.end_ms >= totalDurationMs) setPlaying(false)
   }
 
-  const reportAudioError = () => setAudioFailed(true)
+  /** audio canplay 事件：音频就绪，切到 playing 时钟。 */
+  const handleAudioReady = () => setAudioPhase('playing')
+
+  /** audio error 事件：按 MediaError.code 分类 failed / unsupported。 */
+  const reportAudioError = (code?: number) => {
+    setAudioPhase(classifyAudioError(code, currentScene?.audio_url))
+  }
+
+  /** failed 态重试：只换 nonce 触发 audio 元素重新挂载，绝不改后端给的 URL。 */
+  const retryAudio = () => {
+    setAudioNonce((n) => n + 1)
+    setAudioPhase('loading')
+  }
 
   return {
     depth,
@@ -176,9 +195,12 @@ export function usePlayer(
     totalDurationMs,
     title: script.title,
     audioRef,
-    audioFailed,
+    audioStatus,
+    audioNonce,
     useAudioClock,
     handleAudioEnded,
+    handleAudioReady,
     reportAudioError,
+    retryAudio,
   }
 }

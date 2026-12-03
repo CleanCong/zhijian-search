@@ -37,3 +37,50 @@ export function canSyncAudio(scene: SyncScene | undefined): boolean {
 export function isSeekInScene(ms: number, scene: SyncScene): boolean {
   return ms >= scene.start_ms && ms < scene.end_ms
 }
+
+/* ── B-M2-1a 音频异常四态 ─────────────────────────────── */
+
+/** 有音频地址的帧才进入这四态；无音频帧用 null 表示，不显示音频提示。 */
+export type AudioStatus = 'loading' | 'playing' | 'failed' | 'unsupported'
+
+export const AUDIO_STATUS_LABEL: Record<AudioStatus, string> = {
+  loading: '音频加载中',
+  playing: '',
+  failed: '本段音频加载失败',
+  unsupported: '浏览器不支持该音频格式',
+}
+
+/** 只有加载失败值得重试；格式不支持点了也没用。 */
+export function canRetryAudio(status: AudioStatus | null): boolean {
+  return status === 'failed'
+}
+
+/** 无音频地址的帧不进入音频状态机。 */
+export function audioStatusFor(
+  scene: SyncScene | undefined,
+  phase: AudioStatus,
+): AudioStatus | null {
+  return canSyncAudio(scene) ? phase : null
+}
+
+/** 浏览器大多不支持的容器；C 的 URL 是 .mp3，不会命中。 */
+const KNOWN_UNSUPPORTED_EXT = /\.(flac|aiff?|wma|opus|m4a|aac|webm|oga)(\?|$)/i
+
+/**
+ * MediaError → failed / unsupported。
+ *
+ * 浏览器对 404、CORS、格式不支持常常都报 code=4，无法可靠区分。
+ * 保守策略：解码错误(3) 或明确的不支持扩展名 → unsupported（不重试）；
+ * 其余（含 404 的 .mp3、网络错误 2）→ failed（可重试）。
+ * 无论哪一种，状态机都不阻塞播放，按旁白时长继续走。
+ */
+export function classifyAudioError(
+  code: number | undefined,
+  url: string | null | undefined,
+): Extract<AudioStatus, 'failed' | 'unsupported'> {
+  if (code === 3) return 'unsupported'
+  if (code === 4 && typeof url === 'string' && KNOWN_UNSUPPORTED_EXT.test(url)) {
+    return 'unsupported'
+  }
+  return 'failed'
+}

@@ -6,6 +6,8 @@
 
 import struct
 
+import pytest
+
 from generation.providers.audio_probe import probe_duration_ms, probe_format
 
 
@@ -121,3 +123,42 @@ def test_truncated_wav_returns_none():
     """只有头没有数据，算不出来就返回 None，不要猜。"""
     full = _make_wav(1.0)
     assert probe_duration_ms(full[:30]) is None
+
+
+# ---------------- 与成熟解码器交叉验证 ----------------
+
+def test_mp3_duration_matches_mutagen():
+    """用 mutagen（独立实现）交叉验证手写帧解析。
+
+    为什么需要这个：按文件大小推算和按帧累加都基于同一份数据，
+    在 CBR MP3 下这两者有数学关联，不算真正独立的验证。
+
+    mutagen 是独立的解码器实现，跟本项目的帧解析没有共享代码。
+    两者一致才说明解析逻辑本身没问题。
+    """
+    pytest.importorskip("mutagen", reason="mutagen 是开发依赖，运行时不需要")
+    import io
+
+    from mutagen.mp3 import MP3
+
+    for seconds in (1.5, 3.0, 5.0):
+        data = _make_mp3(seconds, rate=24000, bitrate=160)
+        ours = probe_duration_ms(data)
+        theirs = int(MP3(io.BytesIO(data)).info.length * 1000)
+        assert ours is not None
+        assert abs(ours - theirs) <= 20, \
+            f"{seconds}s 样本：我们 {ours}ms，mutagen {theirs}ms"
+
+
+def test_mp3_duration_vs_size_estimate():
+    """CBR 下按帧算和按大小算应该接近。
+
+    这两个不是独立验证（同源数据），但能发现「帧解析跳错位置」
+    这类 bug —— 如果帧长算错，累加结果会明显偏离文件大小推算。
+    """
+    data = _make_mp3(4.0, rate=24000, bitrate=160)
+    ours = probe_duration_ms(data)
+    by_size = int(len(data) * 8 / 160000 * 1000)
+    assert ours is not None
+    assert abs(ours - by_size) <= 50, \
+        f"按帧 {ours}ms vs 按大小 {by_size}ms，偏差过大说明帧解析有问题"

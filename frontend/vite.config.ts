@@ -1,6 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// 后端地址。默认本机，可以用环境变量指向别的机器：
+//   VITE_API_TARGET=http://192.168.1.20:8000 npm run dev
+//
+// 为什么需要这个：如果 B 和 C 不在同一台机器，B 的 127.0.0.1 是 B 自己，
+// 连不到 C 的服务。前端代码里都是相对路径（/api、/media），
+// 靠这里的 proxy 转发，所以只改一处就够。
+const target = process.env.VITE_API_TARGET || 'http://127.0.0.1:8000'
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
 
@@ -11,9 +19,16 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     proxy: {
-      // 开发期把 /api 转到后端，避免跨域
+      // API
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target,
+        changeOrigin: true,
+      },
+      // 音频。**不能漏** —— 后端返回的 audio_url 是 /media/audio/xxx.mp3，
+      // 不代理的话浏览器会向 dev server 要这个文件，直接 404。
+      // 表现是「音频加载失败」，但其实是路径没转发过去。
+      '/media': {
+        target,
         changeOrigin: true,
       },
     },

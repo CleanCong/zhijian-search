@@ -69,12 +69,21 @@ class AudioManager:
         voice: str = DEFAULT_VOICE,
         options: dict[str, Any] | None = None,
         fmt: str = DEFAULT_FORMAT,
-        max_attempts: int = 3,
+        # 单帧最多尝试次数（含首次，不是「重试次数」）
+        #
+        # 为什么是 2 而不是 3：
+        #   超时预算是 合成 60s + 下载 30s = 90s/次
+        #   2 次 → 单帧最坏 180s
+        #   3 次 → 单帧最坏 270s，5 帧串行就是 22.5 分钟
+        #
+        # 22 分钟才返回「音频生成失败」对用户没意义，不如早点失败。
+        # 而且真失败了，多试一次也救不回来（供应商故障时三帧都失败）。
+        max_attempts: int = 2,
         retry_delay_s: float = 0.0,
         cache: dict[str, AudioResult] | None = None,
     ) -> None:
         if max_attempts < 1:
-            raise ValueError("max_attempts 至少为 1")
+            raise ValueError("max_attempts 至少为 1（含首次尝试）")
         self.adapter = adapter
         self.voice = voice
         self.options = dict(options or {})

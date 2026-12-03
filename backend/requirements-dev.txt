@@ -2,3 +2,4 @@
 -r requirements.txt
 pytest==9.2.0
 httpx==0.29.0
+mutagen>=1.47      # 音频时长交叉验证（测试用，运行时不依赖）

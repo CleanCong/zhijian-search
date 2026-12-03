@@ -253,7 +253,19 @@ class CosyVoiceProvider:
         return audio
 
     def _download(self, url: str) -> bytes:
-        """下载音频。临时 URL 会过期，所以合成完立刻下。"""
+        """下载音频。
+
+        临时 URL 会过期，所以合成完立刻下。
+
+        **URL 过期要标 retryable=True，不能标 False。**
+
+        虽然「同一个过期 URL 重试」确实永远不会成功，但上层的重试是
+        重新调 synthesize() —— 那会拿到一个新 URL。所以对这种错误
+        标记可重试是**对的**，只是原因和网络抖动不同。
+
+        如果标成不可重试，URL 一过期这一帧就直接废了，
+        而其实重新合成一次就能好。
+        """
         last_exc: Exception | None = None
         for attempt in range(2):
             try:
@@ -262,13 +274,18 @@ class CosyVoiceProvider:
                     if not resp.content:
                         raise TTSParseError("CosyVoice 音频 URL 返回空内容")
                     return resp.content
-                if resp.status_code in (403, 404) and attempt == 0:
-                    # URL 可能刚好过期，等一下再试没意义，直接报
-                    raise TTSParseError(
-                        f"音频 URL 不可用（HTTP {resp.status_code}），可能已过期"
+
+                if resp.status_code in (403, 404):
+                    # OSS 签名过期或对象不存在。重试同一个 URL 没用，
+                    # 但上层重新合成会拿到新 URL —— 所以标可重试。
+                    raise TTSProviderError(
+                        f"音频 URL 不可用（HTTP {resp.status_code}），"
+                        f"可能已过期；重新合成可获取新地址",
+                        retryable=True,
                     )
-                last_exc = TTSParseError(
-                    f"下载音频失败（HTTP {resp.status_code}）"
+
+                last_exc = TTSProviderError(
+                    f"下载音频失败（HTTP {resp.status_code}）", retryable=True
                 )
             except requests.RequestException as exc:
                 last_exc = TTSProviderError(
@@ -277,7 +294,7 @@ class CosyVoiceProvider:
             if attempt == 0:
                 time.sleep(0.5)
 
-        raise last_exc or TTSParseError("下载音频失败")
+        raise last_exc or TTSProviderError("下载音频失败", retryable=True)
 
 
 def build(config=None) -> CosyVoiceProvider:

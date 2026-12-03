@@ -260,9 +260,29 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                     # 未配置供应商会抛 ProviderNotConfiguredError，
                     # 让它冒到外层转成 failed —— 不静默降级成无音频。
                     audio_rep = apply_audio(sc, voice=voice, no_audio=False)
+                    # 逐帧记录 —— 时间轴错位时要能分清是供应商时长、
+                    # 存储还是播放器的问题，只有 status 一个字是不够的
                     stage_detail = {
                         "audio_mode": "real",
                         "status": audio_rep.status,
+                        "adapter": audio_rep.adapter,
+                        "succeeded": audio_rep.succeeded,
+                        "cached": audio_rep.cached,
+                        "skipped": audio_rep.skipped,
+                        "failed": audio_rep.failed,
+                        "total_duration_ms": audio_rep.total_duration_ms,
+                        "scenes": [
+                            {
+                                "order": r.order,
+                                "outcome": r.outcome,
+                                "attempts": r.attempts,
+                                "audio_id": r.audio_id,
+                                "duration_ms": r.duration_ms,
+                                # error 可能带 URL 或供应商原文，截断 + 不外泄凭证
+                                "error": (r.error or "")[:200] or None,
+                            }
+                            for r in audio_rep.scenes
+                        ],
                     }
                     if audio_rep.status != "completed":
                         # 部分/全部帧没音频 = 真降级，任务要落成 partial_failed

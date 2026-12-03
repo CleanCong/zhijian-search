@@ -43,7 +43,26 @@ DEFAULT_DOWNLOAD_TIMEOUT_S = 30        # 从供应商临时 URL 拉取的超时�
 
 
 class AudioStoreError(Exception):
-    """存储失败。B 接到这个应该走重试或标记该帧失败。"""
+    """存储失败。
+
+    `retryable` 决定调用方要不要重试。
+
+    分界：**重试一次会不会有不同的结果？**
+
+        磁盘临时故障、网络抖动   → 会，可重试
+        格式不支持、体积超限、内容为空 → 不会，重试一百次还是失败
+
+    为什么必须显式定义：B 那边用 `getattr(exc, "retryable", True)` 兜底，
+    没有属性就当可重试。如果不区分，一个「格式不支持」会被重试三次，
+    浪费三次网络和一次任务时间，最后还是失败。
+    """
+
+    retryable: bool = True
+
+    def __init__(self, message: str, *, retryable: bool | None = None) -> None:
+        super().__init__(message)
+        if retryable is not None:
+            self.retryable = retryable
 
 
 @dataclass
@@ -62,9 +81,15 @@ class SynthesizedAudio:
 
     def validate(self) -> None:
         if not self.audio_bytes and not self.source_url:
-            raise AudioStoreError("SynthesizedAudio 既没有 bytes 也没有 URL，无法存储")
+            raise AudioStoreError(
+                "SynthesizedAudio 既没有 bytes 也没有 URL，无法存储",
+                retryable=False,        # 供应商返回空，重试也一样
+            )
         if self.audio_format not in ("mp3", "wav", "ogg", "m4a"):
-            raise AudioStoreError(f"不支持的音频格式：{self.audio_format}")
+            raise AudioStoreError(
+                f"不支持的音频格式：{self.audio_format}",
+                retryable=False,
+            )
 
 
 @dataclass
@@ -171,10 +196,13 @@ class LocalAudioStorage:
 
         data = audio.audio_bytes if audio.audio_bytes else self._download(audio.source_url)
         if not data:
-            raise AudioStoreError(f"音频内容为空（provider={audio.provider}）")
+            raise AudioStoreError(
+                f"音频内容为空（provider={audio.provider}）", retryable=False
+            )
         if len(data) > self.max_bytes:
             raise AudioStoreError(
-                f"音频 {len(data)/1024/1024:.1f} MB 超过上限 5 MB，拒绝存储"
+                f"音频 {len(data)/1024/1024:.1f} MB 超过上限 5 MB，拒绝存储",
+                retryable=False,        # 同一个音频重试还是超限
             )
 
         # 先写临时文件再改命，避免写到一半被读到
@@ -184,7 +212,8 @@ class LocalAudioStorage:
             tmp.replace(target)
         except OSError as exc:
             tmp.unlink(missing_ok=True)
-            raise AudioStoreError(f"写入失败：{exc}") from exc
+            # 磁盘满、权限、文件锁 —— 换个时候可能就好了
+            raise AudioStoreError(f"写入失败：{exc}", retryable=True) from exc
 
         return StoredAudio(
             audio_id=audio_id,
@@ -237,7 +266,10 @@ class LocalAudioStorage:
             with urllib.request.urlopen(url, timeout=self.download_timeout_s) as resp:
                 return resp.read(self.max_bytes + 1)   # 多读 1 字节用于判断超限
         except Exception as exc:                        # noqa: BLE001
-            raise AudioStoreError(f"从供应商 URL 下载失败：{type(exc).__name__} {exc}") from exc
+            raise AudioStoreError(
+                f"从供应商 URL 下载失败：{type(exc).__name__} {exc}",
+                retryable=True,         # 网络抖动，换一次可能成功
+            ) from exc
 
 
 # 默认实例

@@ -62,9 +62,16 @@ SYNTH_PATH = "/api/v1/services/audio/tts/SpeechSynthesizer"
 CUSTOM_PATH = "/api/v1/services/audio/tts/customization"
 DEFAULT_MODEL = "cosyvoice-v3.5-plus"
 
-# 单次合成的超时。300 字大约 70 秒音频，留足余量
-SYNTH_TIMEOUT = 120
-DOWNLOAD_TIMEOUT = 120
+# 超时预算（与 B 的播放器口径对齐）
+#
+# 定这两个数的依据：
+#   合成  270 字 → 50 秒音频，实测耗时 35 秒。60 秒够；超了就是出问题。
+#   下载  平台内网 OSS，1MB 文件正常 1-2 秒。30 秒下不了就是出问题。
+#
+# 不能让单帧等比放大：原来 120+120 秒 × 重试 3 次 = 12 分钟，
+# 一个 5 帧任务能拖到半小时。
+SYNTH_TIMEOUT = 60
+DOWNLOAD_TIMEOUT = 30
 
 
 class CosyVoiceProvider:

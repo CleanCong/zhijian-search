@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>阶段二 M2 并行任务 · 提交与进度一页总结</title>
+  <style>
+    :root {
+      --paper: #f6f4ee;
+      --ink: #1c211d;
+      --green: #2e6b58;
+      --ochre: #b4763e;
+      --line: #e2e0d8;
+      --muted: #6f756f;
+      --soft: #ecefe9;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page {
+      width: min(100%, 900px);
+      margin: 0 auto;
+      padding: 42px 48px 34px;
+      background: var(--paper);
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: .08em;
+    }
+    .brand { color: var(--green); font-weight: 700; letter-spacing: .12em; }
+    h1 {
+      margin: 24px 0 8px;
+      font-size: 30px;
+      line-height: 1.25;
+      font-weight: 700;
+      letter-spacing: -.02em;
+    }
+    .subtitle { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .commit-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 20px 0 24px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255,255,255,.42);
+    }
+    .pill strong { color: var(--green); font-weight: 650; }
+    .pill a { color: var(--green); text-decoration: none; border-bottom: 1px solid transparent; }
+    .pill a:hover { border-bottom-color: var(--green); }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px 20px;
+      background: rgba(255,255,255,.38);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--green);
+      letter-spacing: .04em;
+    }
+    .metric {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .metric .num { font-size: 34px; line-height: 1; font-weight: 750; color: var(--green); }
+    .metric .den { font-size: 14px; color: var(--muted); }
+    .metric-note { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+    .bar { height: 6px; margin: 14px 0 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .bar > span { display: block; height: 100%; width: 100%; background: var(--green); border-radius: inherit; }
+    .checks { margin: 0; padding: 0; list-style: none; }
+    .checks li {
+      position: relative;
+      padding-left: 18px;
+      margin: 7px 0;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .checks li::before {
+      content: "";
+      position: absolute;
+      left: 0; top: .52em;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .checks li.pending::before { background: var(--ochre); }
+    .section { margin-top: 22px; }
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--green);
+      letter-spacing: .04em;
+    }
+    .section-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; font-size: 11.5px; letter-spacing: .04em; }
+    td:first-child { width: 26%; color: var(--green); font-weight: 650; white-space: nowrap; }
+    td:nth-child(2) { width: 48%; }
+    td:last-child { width: 26%; color: var(--muted); }
+    .note {
+      margin-top: 18px;
+      padding: 13px 16px;
+      border-left: 3px solid var(--ochre);
+      background: rgba(180,118,62,.06);
+      color: var(--ink);
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+    .note strong { color: var(--ochre); }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+    @media (max-width: 680px) {
+      .page { padding: 26px 20px; }
+      h1 { font-size: 24px; }
+      .summary-grid { grid-template-columns: 1fr; }
+      td:first-child, td:nth-child(2), td:last-child { width: auto; display: block; }
+      tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      th { display: none; }
+      td { border: 0; padding: 2px 0; }
+    }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      html, body { background: #fff; }
+      .page { width: 100%; max-width: none; padding: 0; }
+      .card, .pill { background: #fff; }
+      a { color: var(--green); }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">
+      <span class="brand">项目名称 · B 端</span>
+      <span>2026-12-02 · 阶段二 M2</span>
+    </div>
+
+    <h1>并行任务提交与进度一页总结</h1>
+    <p class="subtitle">队长批准的独立 M2 工作已全部交付；A 的 M1 成果已合入并通过联合回归。当前不代表整个 M2 已完成验收。</p>
+
+    <div class="commit-row">
+      <span class="pill">提交 <strong>32075d4</strong></span>
+      <span class="pill">分支 <strong>main</strong></span>
+      <span class="pill">远端 <strong>已同步 · 0 / 0</strong></span>
+      <span class="pill">变更 <strong>28 文件 · +2405 / -106</strong></span>
+      <span class="pill"><a href="https://github.com/CleanCong/zhijian-search/commit/32075d4" target="_blank" rel="noreferrer">GitHub 查看 ↗</a></span>
+    </div>
+
+    <div class="summary-grid">
+      <section class="card">
+        <h2>本次批准范围</h2>
+        <div class="metric"><span class="num">6 / 6</span><span class="den">步已完成</span></div>
+        <div class="bar"><span></span></div>
+        <p class="metric-note">B-Q1 修复、对齐清单、B2-4、B2-7、B2-8、播放器音频同步准备。</p>
+      </section>
+      <section class="card">
+        <h2>验证结果</h2>
+        <ul class="checks">
+          <li>后端全量：<strong>356 passed</strong>（已含 A 的提交）</li>
+          <li>前端：类型检查、构建全过</li>
+          <li>音频 8/8 · Client 12/12 · 完整性 24/24</li>
+          <li>来源语义 9/9 · 展示规则 6/6</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="section">
+      <h2 class="section-title">已交付内容</h2>
+      <table>
+        <thead><tr><th>任务</th><th>关键结果</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td>对齐问题清单</td><td>向 A/C 提出 6 项契约问题，冻结未确认规则</td><td>已交付，待回复</td></tr>
+          <tr><td>B-Q1 修复</td><td>真实 Trace 失败显示「暂不可用」，禁止回退 demoBudget</td><td>已完成</td></tr>
+          <tr><td>B2-4 Client</td><td>非 2xx、协议、网络、超时、空数据与 request_id 分类</td><td>已完成</td></tr>
+          <tr><td>B2-7 Scene</td><td>Script → Scene 收口、溯源补齐、order 与时间轴分离</td><td>已完成</td></tr>
+          <tr><td>B2-8 TTS</td><td>Adapter 接口、Mock/HTTP 骨架、分段合成、重试与缓存</td><td>独立实现完成</td></tr>
+          <tr><td>播放器同步</td><td>帧内偏移换算，真实 audio.currentTime 驱动时间轴</td><td>准备完成</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">尚未完成</h2>
+      <ul class="checks">
+        <li class="pending">B2-9 追问与关联问题</li>
+        <li class="pending">A/C 对完整性字段、未分析 Claim、not_selected_claim_ids 的正式答复</li>
+        <li class="pending">真实 TTS、真实检索 / 证据分析 / Trace 的跨模块联合验收</li>
+      </ul>
+    </section>
+
+    <div class="note">
+      <strong>阿里云说明：</strong>任务书主选百炼 CosyVoice v3-flash，但 B 只实现 Adapter 调用逻辑；账号、AccessKey、存储与 audio_url 均由 C 提供。当前没有真实阿里云调用，也没有密钥进入仓库。
+    </div>
+
+    <div class="footer">
+      <span>仓库：CleanCong/zhijian-search<br />远端 HEAD：32075d4 · 工作区干净</span>
+      <span style="text-align:right">下一步：等你安排<br />先做 B2-9，或等 A/C 回复后联调</span>
+    </div>
+  </main>
+</body>
+</html>

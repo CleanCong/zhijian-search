@@ -71,9 +71,11 @@ M1 标注文件没有这两条的来源 URL 或完整材料正文。下列引句
 `refutes → supplements` / `supplements → refutes` 双向误判数均为**待运行**；没有把未运行
 或 abstain 伪装成 0 分。
 
-尝试执行 pytest 与检索评估时，沙箱分别拒绝读取全局 Python 安装目录下的
-`pytest`、`pydantic` 文件（`PermissionError`）。因此没有可复核的运行结果；没有改用其他
-命令绕过该限制，也没有调用外部分类 API。
+2026-12-03 本轮重试时，标注集构建脚本成功运行，输出仍为 48 条（supports 18、
+refutes 14、supplements 9、mentions 3、no_relation 4）。随后定向 pytest 和检索评估
+分别因沙箱拒绝读取全局 Python 安装目录下的 `pytest`、`pydantic` 文件而失败
+（`PermissionError`）。因此没有可复核的检索指标；没有改用其他命令绕过该限制，也
+没有调用外部分类 API。
 
 ### M1 对照限制
 

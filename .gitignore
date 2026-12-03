@@ -29,3 +29,6 @@ data/audio/
 # 测试临时音频
 backend/tests/_tmp_audio/
 backend/tests/*.db
+
+# TTS 音色 PoC 的试听样本（体积大，可本地重新生成）
+data/tts-poc/

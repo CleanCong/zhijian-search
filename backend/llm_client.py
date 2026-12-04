@@ -89,6 +89,10 @@ class LLMClient:
 
     @property
     def available(self) -> bool:
+        # LLM_DISABLED=1 是显式刹车：测试环境必须能确定性地"不调模型"。
+        # 光靠清 DEEPSEEK_API_KEY 不够 —— main.py 启动会 load_env() 把 .env 读回来。
+        if os.environ.get("LLM_DISABLED", "").strip().lower() in ("1", "true", "yes"):
+            return False
         return bool(self.api_key) and requests is not None
 
     # ---------- 对外 ----------

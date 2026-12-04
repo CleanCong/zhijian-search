@@ -187,7 +187,45 @@ def _compose_answer(
 def _fallback_answer(decision: GroundingDecision) -> str:
     if decision.grounding == Grounding.INFERENCE:
         return "基于当前知识包中的材料可以作出推断，但这些材料不足以给出确定结论。"
+    if decision.grounding == Grounding.EVIDENCE:
+        # 有证据但生成不可用：这是服务问题，不是知识问题。
+        # 不能说成"没有足够依据" —— 那会把 grounding=evidence 打成自相矛盾。
+        return "当前知识包中有直接支持这个问题的证据，但答案生成服务暂不可用，无法组织成完整回答。"
     return "当前知识包没有足够依据回答这个问题。"
+
+
+# ---------------- 判定与答案的一致性 ----------------
+
+# 这些是"拒绝回答"的措辞。模型有时会诚实地承认材料不够，
+# 此时 grounding 却仍是 evidence —— 前端就会显示"有依据"配一段"没依据"的话。
+#
+# 只能降级，不能升级：模型说无法回答 → 降成 unknown；
+# 模型没这么说 → 保持程序判定，不因为文风像推断就改分类。
+# 分类权威仍在 GroundingDecider，这里只是防两者互相矛盾。
+_REFUSAL_MARKERS = ("没有足够依据", "无法回答", "无足够依据")
+
+
+def _guard_grounding_consistency(
+    answer: str, decision: GroundingDecision
+) -> GroundingDecision:
+    """答案明说无法回答时，把 grounding 降到 unknown。"""
+    if decision.grounding == Grounding.UNKNOWN:
+        return decision
+    if not any(marker in answer for marker in _REFUSAL_MARKERS):
+        return decision
+
+    return GroundingDecision(
+        grounding=Grounding.UNKNOWN,
+        # 依据本身没问题，但答案没用上 —— 不再声称有依据
+        allowed_evidence_ids=[],
+        allowed_claim_ids=[],
+        refuting_evidence_ids=decision.refuting_evidence_ids,
+        background_evidence_ids=decision.background_evidence_ids,
+        reason=(
+            f"{decision.reason}；但组织出的答案明确表示无法回答，"
+            "grounding 由 " + decision.grounding.value + " 降为 unknown"
+        ),
+    )
 
 
 # ---------------- 主服务 ----------------
@@ -214,6 +252,7 @@ class QuestionAnswerService:
         ctx = self.retriever.retrieve(pkg, question)
         decision = decide_grounding(ctx, pkg)     # 先判定
         answer = _compose_answer(question, decision, ctx, pkg)   # 后生成
+        decision = _guard_grounding_consistency(answer, decision)  # 只降不升
 
         duration_ms = int((time.monotonic() - started) * 1000)
         self.tracer.record(AskTrace(

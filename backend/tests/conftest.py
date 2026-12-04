@@ -11,6 +11,13 @@ from pathlib import Path
 # 所有测试共用一个临时目录，不碰项目里的 data/ 和 _data/
 _TMP_ROOT = Path(tempfile.gettempdir()) / "vibe_test"
 
+# 测试一律不调真实模型。
+#
+# 不能用"清掉 DEEPSEEK_API_KEY"来实现：main.py 导入时 load_env() 会把
+# backend/.env 读回环境，key 又回来了，于是单测真的在打付费接口。
+# 用显式刹车，位置在 load_env 之上，谁也翻不掉。
+os.environ["LLM_DISABLED"] = "1"
+
 os.environ.setdefault("VIBE_AUDIO_DIR", str(_TMP_ROOT / "audio"))
 os.environ.setdefault("VIBE_DB_PATH", str(_TMP_ROOT / "test.db"))
 os.environ.setdefault("MOCK_DELAY_SCALE", "0")

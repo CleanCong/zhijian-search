@@ -50,7 +50,9 @@ class FakeLLM:
         self.response = response
         self.usage = SimpleNamespace(calls=0)
 
-    def chat_json(self, **kwargs):
+    def chat_json(self, *args, **kwargs):
+        # 生产签名是 chat_json(system, user, *, max_tokens=...)，前两个是位置参数。
+        # 只收 **kwargs 会让调用直接 TypeError —— 假对象必须和真接口同形。
         self.usage.calls += 1
         return self.response
 

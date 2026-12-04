@@ -176,3 +176,59 @@ def test_prompt_never_contains_refuting_material(monkeypatch):
     assert "[Evidence e1]" in prompt
     assert "[Evidence e2]" not in prompt      # 反驳材料不喂给模型
     assert "测试材料 e2" not in prompt
+
+
+# ---------------- 判定与答案的一致性 ----------------
+
+def _evidence_package():
+    c = _claim("c1")
+    e = _evidence("e1")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e],
+        claim_evidences=[ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports")],
+    )
+    return pkg, RetrievedContext(claims=[c], evidence=[e])
+
+
+def test_refusal_answer_downgrades_evidence_to_unknown(monkeypatch):
+    """判定说有证据、答案却说无法回答 → 必须降成 unknown
+
+    真实出现过：检索因为词面重合捞到了升力材料，判定=evidence，
+    模型却如实说我答不了倒飞。徽章写"有依据"、正文写"没依据"，
+    用户只会觉得这个产品在骗人。
+    """
+    pkg, ctx = _evidence_package()
+    svc, _, tracer = _service(pkg, ctx, monkeypatch)
+
+    class _RefusingLLM:
+        available = True
+        def chat(self, system, user, **_kw):
+            return "当前知识包没有足够依据回答这个问题。"
+
+    monkeypatch.setattr("services.question_service.default_client", lambda: _RefusingLLM())
+
+    data = svc.ask("pkg_t", "倒飞怎么解释")
+
+    assert data.grounding == "unknown"
+    assert data.evidence_ids == []      # 没被用上的依据不再声称
+    assert data.claim_ids == []
+    assert "降为 unknown" in tracer.traces[0].reason
+
+
+def test_normal_answer_keeps_evidence(monkeypatch):
+    """答案正常作答时不能被误降 —— 守卫只降不升"""
+    pkg, ctx = _evidence_package()
+    svc, _, _ = _service(pkg, ctx, monkeypatch)
+
+    class _AnsweringLLM:
+        available = True
+        def chat(self, system, user, **_kw):
+            return "机翼上下表面压力差产生升力。"
+
+    monkeypatch.setattr("services.question_service.default_client", lambda: _AnsweringLLM())
+
+    data = svc.ask("pkg_t", "飞机为什么能飞")
+
+    assert data.grounding == "evidence"
+    assert data.evidence_ids == ["e1"]

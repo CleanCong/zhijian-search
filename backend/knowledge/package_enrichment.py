@@ -259,8 +259,9 @@ def generate_package_enrichment(
                 })
 
     raw_questions = response.get("related_questions")
+    # 提到 if 外面：下面 _zhihu_questions 无条件要用，写在分支里会 NameError
+    seen_questions: set[str] = set()
     if isinstance(raw_questions, list):
-        seen_questions: set[str] = set()
         for index, item in enumerate(raw_questions[:4], start=1):
             if not isinstance(item, dict):
                 continue
@@ -293,7 +294,7 @@ def generate_package_enrichment(
                 "evidence_ids": evidence_ids,
             })
             seen_questions.add(question)
-            if len(found) >= 4:
+            if len(related_questions) >= 4:
                 break
 
     for item, claim_ids, evidence_ids in _zhihu_questions(

@@ -216,21 +216,31 @@ def test_package_not_found(client):
     assert d["error"]["code"] == "TASK_NOT_FOUND"
 
 
-def test_ask_returns_honest_unknown(client):
-    """A 的检索还没接入 → 必须诚实说 unknown，不能编造答案。
+def test_ask_grounds_in_package_and_refuses_off_topic(client):
+    """包内问题给依据，包外问题诚实说 unknown。
 
-    这就是 M3 的安全底线：没有依据时宁可说不知道。
+    A 的检索接入后，这条链路才真正可验：
+    同一份包，问包内的事要判出 evidence 并带包内 ID，
+    问不相干的事必须退回 unknown —— 两种情况在同一个接口上各自成立，
+    才说明 grounding 是按材料判的，不是按问题像不像术语猜的。
     """
     tid = client.post(f"{P}/generations", json={"query": "飞机升力", "depth": "beginner"}).json()["data"]["task_id"]
     wait_done(client, tid)
     pid = client.get(f"{P}/generations/{tid}/result").json()["data"]["package_id"]
-    d = client.post(f"{P}/packages/{pid}/questions", json={"question": "倒飞怎么解释"}).json()["data"]
-    assert d["placeholder"] is False
-    assert isinstance(d["answer"], str) and d["answer"]
-    assert d["grounding"] == "unknown"
-    assert d["evidence_ids"] == []
-    assert d["claim_ids"] == []
-    assert "没有足够依据" in d["answer"]
+
+    inside = client.post(f"{P}/packages/{pid}/questions",
+                         json={"question": "飞机为什么能飞起来"}).json()["data"]
+    assert inside["placeholder"] is False
+    assert isinstance(inside["answer"], str) and inside["answer"]
+    assert inside["grounding"] == "evidence"
+    assert inside["evidence_ids"], "判成 evidence 就必须给出证据 ID"
+    assert inside["claim_ids"]
+
+    outside = client.post(f"{P}/packages/{pid}/questions",
+                          json={"question": "腌制泡菜要放多少盐"}).json()["data"]
+    assert outside["grounding"] == "unknown"
+    assert outside["evidence_ids"] == []
+    assert outside["claim_ids"] == []
 
 
 # ---------------- 回归：warnings 不能在收尾时被抹掉 ----------------

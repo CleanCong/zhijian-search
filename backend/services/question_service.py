@@ -65,6 +65,7 @@ class AskTrace:
     grounding: Grounding
     evidence_ids: list[str]
     claim_ids: list[str]
+    refuting_evidence_ids: list[str]
     duration_ms: int
     reason: str
 
@@ -88,6 +89,8 @@ class QuestionTraceService:
                 "grounding": trace.grounding.value,
                 "evidence_ids": trace.evidence_ids,
                 "claim_ids": trace.claim_ids,
+                # 反驳材料不进响应，但排查时要知道它存在
+                "refuting_evidence_ids": trace.refuting_evidence_ids,
                 "reason": trace.reason,
             },
         )
@@ -103,6 +106,8 @@ _SYSTEM_PROMPT = """你在回答用户针对一份知识包的追问。
 3. 用简洁中文回答，不要复述规则，不要说"根据材料"。
 4. unknown 情况必须明确说"当前知识包没有足够依据回答这个问题"。
 5. inference 情况必须用推断措辞（"基于现有材料可以推测…"），不得表述为已证实事实。
+6. 标注为 insufficient / disputed 的 Claim 只是待验证线索，不得写成确定结论。
+7. 材料中没有的内容不要补充，宁可少说。
 """
 
 
@@ -201,6 +206,7 @@ class QuestionAnswerService:
             grounding=decision.grounding,
             evidence_ids=decision.allowed_evidence_ids,
             claim_ids=decision.allowed_claim_ids,
+            refuting_evidence_ids=decision.refuting_evidence_ids,
             duration_ms=duration_ms,
             reason=decision.reason,
         ))

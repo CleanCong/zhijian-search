@@ -1,0 +1,118 @@
+"""追问服务端到端：确认「判定结果」和「响应」不会各说一套。
+
+评审指出的风险是：判定阶段把 refutes 材料当背景放进 allowed_evidence_ids，
+服务层又原样塞进提示词和响应，前端就会把反驳材料展示成支持依据。
+
+这里从服务入口验证：反驳材料既不到模型手里，也不进响应，
+只留在 Trace 里供排查。
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from models.claim import Claim, ClaimEvidence  # noqa: E402
+from models.evidence import Evidence  # noqa: E402
+from models.knowledge import KnowledgePackage  # noqa: E402
+from services.question_grounding import RetrievedContext  # noqa: E402
+from services.question_service import QuestionAnswerService  # noqa: E402
+
+
+def _claim(cid: str, status: str = "supported") -> Claim:
+    return Claim(claim_id=cid, claim_text=f"测试主张 {cid}", evidence_status=status)  # type: ignore[arg-type]
+
+
+def _evidence(eid: str) -> Evidence:
+    return Evidence(
+        evidence_id=eid,
+        source_type="web",                # type: ignore[arg-type]
+        source_name="测试来源",
+        title=f"测试材料 {eid}",
+        content=f"这是 {eid} 的正文内容",
+        content_type="web_snippet",       # type: ignore[arg-type]
+    )
+
+
+class _NoLLM:
+    """强制 LLM 不可用。
+
+    不这么做的话，ask() 会走真实客户端，default_client() 会把 backend/.env
+    读进 os.environ —— 后面的 TTS 用例会看到 TTS_PROVIDER 被设过而失败。
+    纯单元测试不该碰真实配置和网络。
+    """
+
+    available = False
+
+
+class _NoLLM:
+    """强制 LLM 不可用。
+
+    不这么做的话，ask() 会走真实客户端，default_client() 会把 backend/.env
+    读进 os.environ —— 后面的 TTS 用例会看到 TTS_PROVIDER 被设过而失败。
+    纯单元测试不该碰真实配置和网络。
+    """
+
+    available = False
+
+
+class _StubRetriever:
+    def __init__(self, ctx: RetrievedContext) -> None:
+        self._ctx = ctx
+        self.seen_question = ""
+
+    def retrieve(self, package: KnowledgePackage, question: str) -> RetrievedContext:
+        self.seen_question = question
+        return self._ctx
+
+
+class _CapturingTracer:
+    def __init__(self) -> None:
+        self.traces: list = []
+
+    def record(self, trace) -> None:   # noqa: ANN001
+        self.traces.append(trace)
+
+
+def _service(pkg: KnowledgePackage, ctx: RetrievedContext, monkeypatch) -> tuple[QuestionAnswerService, _StubRetriever, _CapturingTracer]:
+    monkeypatch.setattr("services.question_service.get_package", lambda _pid: pkg)
+    monkeypatch.setattr("services.question_service.default_client", lambda: _NoLLM())
+    monkeypatch.setattr("services.question_service.default_client", lambda: _NoLLM())
+    svc = QuestionAnswerService(retriever=_StubRetriever(ctx))
+    tracer = _CapturingTracer()
+    svc.tracer = tracer
+    return svc, svc.retriever, tracer
+
+
+def test_refuting_material_does_not_reach_response(monkeypatch):
+    """只有反驳材料 → 响应里 evidence_ids 必须为空，但 Trace 留痕"""
+    c = _claim("c1")
+    e = _evidence("e1")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e],
+        claim_evidences=[ClaimEvidence(claim_id="c1", evidence_id="e1", relation="refutes")],
+    )
+    svc, _, tracer = _service(pkg, RetrievedContext(claims=[c], evidence=[e]), monkeypatch)
+
+    data = svc.ask("pkg_t", "这个问题怎么解释", request_id="req_1")
+
+    assert data.grounding == "inference"
+    assert data.evidence_ids == []
+    assert data.claim_ids == ["c1"]
+    assert tracer.traces[0].refuting_evidence_ids == ["e1"]
+    assert "反驳" in tracer.traces[0].reason
+
+
+def test_unknown_when_retriever_returns_nothing(monkeypatch):
+    """A 未接入 → 诚实 unknown，不编造"""
+    pkg = KnowledgePackage(package_id="pkg_t", query="测试问题")
+    svc, _, tracer = _service(pkg, RetrievedContext(), monkeypatch)
+
+    data = svc.ask("pkg_t", "任意问题")
+
+    assert data.grounding == "unknown"
+    assert data.evidence_ids == []
+    assert data.claim_ids == []
+    assert "没有足够依据" in data.answer
+    assert tracer.traces[0].grounding.value == "unknown"

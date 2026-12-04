@@ -131,7 +131,11 @@ def test_refuting_evidence_is_not_evidence():
     d = decide_grounding(ctx, pkg)
 
     assert d.grounding == Grounding.INFERENCE
-    assert "e1" not in d.allowed_evidence_ids or d.grounding == Grounding.INFERENCE
+    # evidence_ids 的语义是「支持答案的证据」，反驳材料必须为空
+    assert d.allowed_evidence_ids == []
+    # 但排查时要能看到它确实被检索到了
+    assert "e1" in d.refuting_evidence_ids
+    assert "反驳" in d.reason
 
 
 def test_review_status_pending_is_not_used():
@@ -147,9 +151,8 @@ def test_review_status_pending_is_not_used():
 
     d = decide_grounding(ctx, pkg)
 
-    # inference 允许带 evidence_ids 作背景，靠 grounding 标签防误导
     assert d.grounding == Grounding.INFERENCE
-    assert "背景" in d.reason
+    assert d.allowed_evidence_ids == []      # 未采信的关系不能出现在证据里
 
 
 # ---------------- 坑二：弱 Claim ----------------
@@ -198,3 +201,42 @@ def test_same_input_same_output():
     assert a.grounding == b.grounding
     assert a.allowed_evidence_ids == b.allowed_evidence_ids
     assert a.allowed_claim_ids == b.allowed_claim_ids
+
+
+def test_refuting_evidence_never_mixes_into_evidence_ids():
+    """同时有 supports 和 refutes → evidence 只认支持材料
+
+    这条是评审指出的核心风险：检索到的材料里混着反驳项，
+    不能因为「有支持的」就把反驳项一起塞进 evidence_ids。
+    """
+    c = _claim("c1")
+    e_yes, e_no = _evidence("e1"), _evidence("e2")
+    pkg = _package([c], [e_yes, e_no], [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports"),
+        ClaimEvidence(claim_id="c1", evidence_id="e2", relation="refutes"),
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e_yes, e_no])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.EVIDENCE
+    assert d.allowed_evidence_ids == ["e1"]
+    assert "e2" in d.refuting_evidence_ids
+    assert "e2" not in d.allowed_evidence_ids
+
+
+def test_background_evidence_is_not_listed_as_support():
+    """supplements / mentions 只算背景，不进 evidence_ids"""
+    c = _claim("c1")
+    e1, e2 = _evidence("e1"), _evidence("e2")
+    pkg = _package([c], [e1, e2], [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supplements"),
+        ClaimEvidence(claim_id="c1", evidence_id="e2", relation="mentions"),
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e1, e2])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.INFERENCE
+    assert d.allowed_evidence_ids == []
+    assert set(d.background_evidence_ids) == {"e1", "e2"}

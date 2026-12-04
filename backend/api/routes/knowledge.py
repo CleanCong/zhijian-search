@@ -14,7 +14,6 @@ from api.schemas.generation import (
 )
 from api.schemas.response import AskRequest
 from services.question_service import question_answer_service
-from services.question_service import question_answer_service
 from services.store import get_package
 
 router = APIRouter(tags=["knowledge"])

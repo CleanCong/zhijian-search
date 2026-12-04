@@ -16,6 +16,7 @@
 
 1. 检索到了 Evidence，但它 refutes 答案
    → refutes 关系不进 allowed_evidence_ids，不能判 evidence
+   → 反驳材料只写 Trace，绝不进响应 evidence_ids
 
 2. Claim 本身 insufficient 或 disputed
    → 不能包装成确定事实，最多 inference
@@ -71,17 +72,30 @@ class GroundingDecision:
     """判定结果。
 
     allowed_* 是「模型被允许引用的 ID」，不是「检索到的所有 ID」。
-    reason 写 Trace，不返回前端。
+
+    响应契约里 evidence_ids 的语义是「支持答案的证据」，所以：
+
+        反驳材料 → refuting_evidence_ids，只写 Trace，绝不进 evidence_ids
+        背景材料 → background_evidence_ids，只写 Trace，也不进 evidence_ids
+
+    这两类留在判定结果里是为了可解释性：出问题时能看出
+    「明明有材料，为什么判成 inference」。
+    reason 同样只写 Trace，不返回前端。
     """
 
     grounding: Grounding
     allowed_evidence_ids: list[str] = field(default_factory=list)
     allowed_claim_ids: list[str] = field(default_factory=list)
+    refuting_evidence_ids: list[str] = field(default_factory=list)
+    background_evidence_ids: list[str] = field(default_factory=list)
     reason: str = ""
 
 
 # 只有这些关系算「材料支持主张」
 _SUPPORTING_RELATIONS = frozenset({"supports"})
+
+# 这些关系明确反对主张，不能出现在 evidence_ids 里
+_REFUTING_RELATIONS = frozenset({"refutes"})
 
 # 这些状态不能作为确定事实
 _WEAK_CLAIM_STATUSES = frozenset({"insufficient", "disputed"})
@@ -113,20 +127,29 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
         )
 
     # 关系表以包里的为准，不用 ctx 自带的关系 —— 真相在 package.claim_evidences
+    ctx_claim_ids = {c.claim_id for c in ctx_claims}
     supporting_links: list[ClaimEvidence] = []
-    any_accepted_link = False
+    refuting_links: list[ClaimEvidence] = []
+    background_links: list[ClaimEvidence] = []
 
     for link in package.claim_evidences:
-        if link.claim_id not in {c.claim_id for c in ctx_claims}:
+        if link.claim_id not in ctx_claim_ids:
             continue
         if link.evidence_id not in ctx_evidence_ids:
             continue
         if link.review_status != "accepted":
             # 模型说了但还没采信 —— 不能当依据
             continue
-        any_accepted_link = True
         if link.relation in _SUPPORTING_RELATIONS:
             supporting_links.append(link)
+        elif link.relation in _REFUTING_RELATIONS:
+            refuting_links.append(link)
+        else:
+            # supplements / mentions：相关但不是支持，只能作背景
+            background_links.append(link)
+
+    refuting_ids = _dedup([link.evidence_id for link in refuting_links])
+    background_ids = _dedup([link.evidence_id for link in background_links])
 
     # ① 有直接支持性证据，且对应 Claim 状态不是 insufficient / disputed
     claim_by_id = {c.claim_id: c for c in ctx_claims}
@@ -143,30 +166,40 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
         return GroundingDecision(
             grounding=Grounding.EVIDENCE,
             allowed_evidence_ids=_dedup(strong_evidence_ids),
-            allowed_claim_ids=[link.claim_id for link in supporting_links
-                               if link.evidence_id in strong_evidence_ids],
-            reason="存在被采信的 supports 关系，且对应 Claim 状态正常",
+            allowed_claim_ids=_dedup([link.claim_id for link in supporting_links
+                                      if link.evidence_id in strong_evidence_ids]),
+            # 有反驳材料也记下来：答案有依据，但材料存在分歧，前端和排查都该知道
+            refuting_evidence_ids=refuting_ids,
+            background_evidence_ids=background_ids,
+            reason="存在被采信的 supports 关系，且对应 Claim 状态正常"
+                   + (f"；另有反驳材料 {','.join(refuting_ids)}，未计入 evidence_ids"
+                      if refuting_ids else ""),
         )
 
-    # ② 有被采信的关系，但只有推断价值
-    if any_accepted_link or ctx_claims:
+    # ② 有被采信的关系或相关 Claim，但只能推断
+    if supporting_links or refuting_links or background_links or ctx_claims:
         # 写清「哪条 Claim 是什么状态」，Trace 才能解释为什么不是 evidence
         weak_claims = [
             f"{c.claim_id}({c.evidence_status})" for c in ctx_claims
             if c.evidence_status in _WEAK_CLAIM_STATUSES
         ]
-        # refutes / supplements / mentions 关系都只能算推断材料
-        inference_claims = [c.claim_id for c in ctx_claims] if ctx_claims else []
+        notes: list[str] = ["没有可用的直接支持证据"]
+        if weak_claims:
+            notes.append(f"弱状态 Claim: {','.join(weak_claims)}")
+        if refuting_ids:
+            notes.append(f"存在反驳材料 {','.join(refuting_ids)}，不作为答案依据")
+        if background_ids:
+            notes.append(f"背景材料 {','.join(background_ids)} 仅相关，不构成支持")
+
         return GroundingDecision(
             grounding=Grounding.INFERENCE,
-            allowed_claim_ids=_dedup(inference_claims),
-            # 有相关 Evidence 也带上，但只作为背景，不冒充支持
-            allowed_evidence_ids=_dedup(sorted(ctx_evidence_ids)),
-            reason=(
-                "没有可用的直接支持证据；"
-                f"弱状态 Claim: {','.join(weak_claims) or '无'}；"
-                "按推断处理（evidence_ids 仅作背景，不代表支持答案）"
-            ),
+            allowed_claim_ids=_dedup([c.claim_id for c in ctx_claims]),
+            # 推断没有「支持答案的证据」，evidence_ids 必须为空 ——
+            # 否则前端会把 refutes 材料当成支持依据展示
+            allowed_evidence_ids=[],
+            refuting_evidence_ids=refuting_ids,
+            background_evidence_ids=background_ids,
+            reason="；".join(notes) + "；按推断处理，evidence_ids 置空",
         )
 
     return GroundingDecision(

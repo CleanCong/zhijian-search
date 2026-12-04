@@ -119,10 +119,16 @@ def decide_grounding(
 @dataclass
 class GroundingDecision:
     grounding: Grounding
-    allowed_evidence_ids: list[str]
+    allowed_evidence_ids: list[str]        # 语义：支持答案的证据
     allowed_claim_ids: list[str]
-    reason: str                      # 写 Trace，不返回前端
+    refuting_evidence_ids: list[str]       # 只写 Trace，绝不进响应
+    background_evidence_ids: list[str]     # supplements / mentions，只写 Trace
+    reason: str                            # 写 Trace，不返回前端
 ```
+
+`evidence_ids` 的语义是「支持答案的证据」。所以反驳材料和背景材料
+都不能出现在这里 —— 否则前端会把反驳材料展示成支持依据。两类材料
+仍保留在判定结果里，只用于 Trace 排查「明明有材料为什么不是 evidence」。
 
 **判定顺序**（确定性规则，不调模型）：
 
@@ -137,7 +143,8 @@ class GroundingDecision:
 ③ 否则若有相关 Claim（存在 accepted 关系）
    → INFERENCE
    allowed_claim_ids = 这些 claim_id
-   若同时有支持性 Evidence 也带上 evidence_ids
+   allowed_evidence_ids 必须为空 —— 推断没有「支持答案的证据」，
+   交给模型的只有 Claim，反驳/背景材料留在 Trace
 
 ④ 否则
    → UNKNOWN
@@ -148,8 +155,9 @@ class GroundingDecision:
 
 ```
 坑一：检索到 Evidence，但它 refutes 答案
-       → refutes 关系不进 allowed_evidence_ids
+       → refutes 关系不进 allowed_evidence_ids，也不进响应 evidence_ids
        → 不能判 EVIDENCE
+       → 有支持也有反驳时，evidence 只认支持材料，反驳材料记入 Trace
 
 坑二：Claim 本身 insufficient 或 disputed
        → 不能包装成确定事实

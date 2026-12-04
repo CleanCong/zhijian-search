@@ -131,7 +131,11 @@ def test_refuting_evidence_is_not_evidence():
     d = decide_grounding(ctx, pkg)
 
     assert d.grounding == Grounding.INFERENCE
-    assert "e1" not in d.allowed_evidence_ids or d.grounding == Grounding.INFERENCE
+    # evidence_ids 的语义是「支持答案的证据」，反驳材料必须为空
+    assert d.allowed_evidence_ids == []
+    # 但排查时要能看到它确实被检索到了
+    assert "e1" in d.refuting_evidence_ids
+    assert "反驳" in d.reason
 
 
 def test_review_status_pending_is_not_used():
@@ -147,9 +151,8 @@ def test_review_status_pending_is_not_used():
 
     d = decide_grounding(ctx, pkg)
 
-    # inference 允许带 evidence_ids 作背景，靠 grounding 标签防误导
     assert d.grounding == Grounding.INFERENCE
-    assert "背景" in d.reason
+    assert d.allowed_evidence_ids == []      # 未采信的关系不能出现在证据里
 
 
 # ---------------- 坑二：弱 Claim ----------------
@@ -198,3 +201,135 @@ def test_same_input_same_output():
     assert a.grounding == b.grounding
     assert a.allowed_evidence_ids == b.allowed_evidence_ids
     assert a.allowed_claim_ids == b.allowed_claim_ids
+
+
+def test_refuting_evidence_never_mixes_into_evidence_ids():
+    """同时有 supports 和 refutes → evidence 只认支持材料
+
+    这条是评审指出的核心风险：检索到的材料里混着反驳项，
+    不能因为「有支持的」就把反驳项一起塞进 evidence_ids。
+    """
+    c = _claim("c1")
+    e_yes, e_no = _evidence("e1"), _evidence("e2")
+    pkg = _package([c], [e_yes, e_no], [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports"),
+        ClaimEvidence(claim_id="c1", evidence_id="e2", relation="refutes"),
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e_yes, e_no])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.EVIDENCE
+    assert d.allowed_evidence_ids == ["e1"]
+    assert "e2" in d.refuting_evidence_ids
+    assert "e2" not in d.allowed_evidence_ids
+
+
+def test_background_evidence_is_not_listed_as_support():
+    """supplements / mentions 只算背景，不进 evidence_ids"""
+    c = _claim("c1")
+    e1, e2 = _evidence("e1"), _evidence("e2")
+    pkg = _package([c], [e1, e2], [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supplements"),
+        ClaimEvidence(claim_id="c1", evidence_id="e2", relation="mentions"),
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e1, e2])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.INFERENCE
+    assert d.allowed_evidence_ids == []
+    assert set(d.background_evidence_ids) == {"e1", "e2"}
+
+
+# ---------------- 边界：检索到 Claim ≠ 有推断依据 ----------------
+
+def test_pending_only_with_weak_claim_is_unknown():
+    """关系全 pending，Claim 本身也没被采信 → unknown
+
+    检索到了东西不等于有依据。把未核对的材料包装成 inference，
+    等于用「推断」的措辞掩盖「没有依据」。
+    """
+    c, e = _claim("c1", "insufficient"), _evidence("e1")
+    pkg = _package([c], [e], [
+        ClaimEvidence(
+            claim_id="c1", evidence_id="e1",
+            relation="supports", review_status="pending",   # type: ignore[arg-type]
+        )
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.UNKNOWN
+    assert d.allowed_claim_ids == []
+    assert d.allowed_evidence_ids == []
+    assert "未采信" in d.reason
+
+
+def test_claim_without_any_relation_is_unknown():
+    """只有 Claim、没有任何关系、状态也没被采信 → unknown"""
+    c = _claim("c1", "insufficient")
+    pkg = _package([c], [], [])
+    ctx = RetrievedContext(claims=[c])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.UNKNOWN
+    assert d.allowed_claim_ids == []
+
+
+def test_strong_claim_alone_is_inference():
+    """Claim 状态已是 supported，即使没检索到证据 → inference
+
+    这是刻意保留的口径：evidence_status 由生成阶段根据已采信的
+    ClaimEvidence 算出，状态为 supported 说明知识包自己核对过这条主张，
+    主张本身就算包内已采信的材料。
+    """
+    c = _claim("c1", "supported")
+    pkg = _package([c], [], [])
+    ctx = RetrievedContext(claims=[c])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.INFERENCE
+    assert d.allowed_claim_ids == ["c1"]
+    assert d.allowed_evidence_ids == []
+    assert "自身已采信" in d.reason
+
+
+def test_mentions_only_is_unknown():
+    """只有被采信的 mentions → 不足以推断
+
+    「提到过」不说明材料支持或反对，不能当推断依据，只能作背景。
+    """
+    c, e = _claim("c1", "insufficient"), _evidence("e1")
+    pkg = _package([c], [e], [
+        ClaimEvidence(claim_id="c1", evidence_id="e1", relation="mentions")
+    ])
+    ctx = RetrievedContext(claims=[c], evidence=[e])
+
+    d = decide_grounding(ctx, pkg)
+
+    assert d.grounding == Grounding.UNKNOWN
+    assert "e1" in d.background_evidence_ids
+    assert d.allowed_evidence_ids == []
+
+
+def test_tampered_context_object_is_ignored():
+    """上游返回合法 ID 但对象被改过 → 一律以包内对象为准
+
+    只校验 ID 归属不够：可以拿 c1 这个合法 ID 配一个
+    evidence_status=supported 的假对象，骗判定层判成 evidence。
+    判定依据必须来自知识包本身。
+    """
+    pkg_claim = _claim("c1", "insufficient")
+    pkg = _package([pkg_claim], [], [])
+    fake = _claim("c1", "supported")          # 同 ID，状态被改
+    ctx = RetrievedContext(claims=[fake])
+
+    d = decide_grounding(ctx, pkg)
+
+    # 若采信了 ctx 的对象，这里会是 INFERENCE
+    assert d.grounding == Grounding.UNKNOWN
+    assert d.allowed_claim_ids == []

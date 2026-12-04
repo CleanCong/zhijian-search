@@ -119,10 +119,16 @@ def decide_grounding(
 @dataclass
 class GroundingDecision:
     grounding: Grounding
-    allowed_evidence_ids: list[str]
+    allowed_evidence_ids: list[str]        # 语义：支持答案的证据
     allowed_claim_ids: list[str]
-    reason: str                      # 写 Trace，不返回前端
+    refuting_evidence_ids: list[str]       # 只写 Trace，绝不进响应
+    background_evidence_ids: list[str]     # supplements / mentions，只写 Trace
+    reason: str                            # 写 Trace，不返回前端
 ```
+
+`evidence_ids` 的语义是「支持答案的证据」。所以反驳材料和背景材料
+都不能出现在这里 —— 否则前端会把反驳材料展示成支持依据。两类材料
+仍保留在判定结果里，只用于 Trace 排查「明明有材料为什么不是 evidence」。
 
 **判定顺序**（确定性规则，不调模型）：
 
@@ -134,22 +140,41 @@ class GroundingDecision:
    且对应 Claim 的 evidence_status 不是 insufficient / disputed
    → EVIDENCE
 
-③ 否则若有相关 Claim（存在 accepted 关系）
-   → INFERENCE
+③ 否则若「推断依据」实打实存在 → INFERENCE
+   依据只认两种：
+     · 至少一条被采信的 supports / refutes / supplements 关系
+     · Claim 自身 evidence_status 是 supported / partially_supported
    allowed_claim_ids = 这些 claim_id
-   若同时有支持性 Evidence 也带上 evidence_ids
+   allowed_evidence_ids 必须为空 —— 推断没有「支持答案的证据」，
+   交给模型的只有 Claim，反驳/背景材料留在 Trace
 
-④ 否则
-   → UNKNOWN
+④ 否则（检索到东西，但没有一条能当依据）→ UNKNOWN
    两个列表为空
 ```
+
+**「检索到 Claim」不等于「有推断依据」**（2026-12-04 定）：
+
+```
+关系全是 pending        → UNKNOWN     未核对的材料不能包装成推断
+只有 mentions           → UNKNOWN     提到过不等于支持或反对，只能作背景
+Claim 是 insufficient /
+disputed 且无采信关系    → UNKNOWN     主张自己就没被采信，不能当依据
+Claim 状态 supported    → INFERENCE   生成阶段已采信过这条主张，
+                                      主张本身算包内材料
+```
+
+这条口径的理由：`Claim.evidence_status` 默认就是 `insufficient`，
+所以「有 Claim」在真实数据里可能只意味着抽取到了一句未经核对的话。
+把这种情况说成 inference，等于用「推断」的措辞掩盖「没有依据」——
+和 `unknown` 要表达的诚实恰好相反。
 
 **两种必防的坑**：
 
 ```
 坑一：检索到 Evidence，但它 refutes 答案
-       → refutes 关系不进 allowed_evidence_ids
+       → refutes 关系不进 allowed_evidence_ids，也不进响应 evidence_ids
        → 不能判 EVIDENCE
+       → 有支持也有反驳时，evidence 只认支持材料，反驳材料记入 Trace
 
 坑二：Claim 本身 insufficient 或 disputed
        → 不能包装成确定事实
@@ -258,6 +283,34 @@ AskData(answer, grounding, evidence_ids, claim_ids)
 
 ---
 
+## 六点五、功能开关（M3-4 集成）
+
+前端靠 `health.features.dialogue` 决定是否放出追问入口，B 的 UI 严格按这个值：
+false 时不发请求，也不伪造答案。
+
+后端原来硬编码 `False`，和 TTS 之前那个毛病一样 —— 服务能用，前端仍报没开。
+现在改成读环境变量：
+
+```
+DIALOGUE_ENABLED=1   打开（默认 0，关闭）
+```
+
+**为什么不直接默认打开**：A 的包内检索还没接入，此时追问对任何问题都会
+诚实返回 `unknown`。功能是真实的，但没有价值；更糟的是会让验收误以为
+「追问能用了」。等检索接入并通过三类验证后再打开，改环境变量即可，不动代码。
+
+**开闸规则**（2026-12-04 确认）：
+
+```
+① A 检索未接入                    → 默认关闭
+② A 检索接入                      → 测试环境打开，跑 evidence / inference / unknown 三类验证
+③ 三类通过 + 前端联调通过          → 演示/生产显式设置 DIALOGUE_ENABLED=1
+```
+
+**打开也不等于放开**：即使开关为 1，遇到检索异常、材料不足、关系未采信，
+仍然必须返回 `unknown`。开关控制的是「入口开不开」，不是「能不能编答案」——
+后者由 GroundingDecider 决定，和开关无关。
+
 ## 七、和 A 的交接点
 
 **一个函数，四个约束**：
@@ -278,6 +331,19 @@ retrieve_for_question(package: KnowledgePackage, question: str) -> RetrievedCont
 ```
 
 A 只要把这个函数稳定下来，C 就能独立推进 API，不用等三个知识字段全部完成。
+
+**C 侧的 ID 校验不只查归属**：
+
+```
+只查 ID 属于当前包 → 不够
+  上游可以返回合法 ID 配一个被改过的对象，
+  比如把 evidence_status 从 insufficient 改成 supported，判定就会误判成 evidence
+
+做法：检索结果只当作 ID 清单，对象一律从 package 白名单重新取
+```
+
+所以 A 返回的 Claim / Evidence 对象内容 C 不会直接采信，只有 ID 有用。
+A 那边不用为此做额外处理，按正常结构返回即可。
 
 ---
 

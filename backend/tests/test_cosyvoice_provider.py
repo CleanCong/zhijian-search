@@ -152,7 +152,10 @@ def test_empty_audio_bytes_raises(monkeypatch):
 
 # ---------------- 未配置 ----------------
 
-def test_no_key_fails_clearly():
+def test_no_key_fails_clearly(monkeypatch):
+    # 显式传空 key 的意思就是「没配」。但开发机 .env 里有 DASHSCOPE_API_KEY，
+    # 不清掉的话 provider 会回退到环境变量，测出来是「有 key」。
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
     p = CosyVoiceProvider(api_key="")
     assert p.is_configured() is False
     with pytest.raises(ProviderNotConfiguredError) as e:

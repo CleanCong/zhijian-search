@@ -34,7 +34,12 @@ from storage.audio_store import LocalAudioStorage  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def clean_registry():
+def clean_registry(monkeypatch):
+    # 「未配置」用例必须自己把环境清干净：
+    # 开发机的 backend/.env 现在启动即加载，TTS_PROVIDER 会一直在环境里，
+    # 不清的话测的是这台机器的配置，不是代码的行为。
+    for var in ("TTS_PROVIDER", "TTS_API_KEY", "TTS_ENDPOINT"):
+        monkeypatch.delenv(var, raising=False)
     reset()
     yield
     reset()

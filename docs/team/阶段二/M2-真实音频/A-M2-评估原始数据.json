@@ -1,0 +1,910 @@
+{
+  "retrieval_layer": {
+    "row_count": 48,
+    "outcomes": [
+      {
+        "id": "a01",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3673571428571429,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a02",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.5902857142857143,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a03",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.6294204545454545,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a04",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.34985227272727276,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a09",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3487272727272728,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a10",
+        "gold_relation": "mentions",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.45882954545454546,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a13",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.40170833333333333,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a14",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.5976666666666667,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a15",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3779519230769231,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a16",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.44154166666666667,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a17",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.2821607142857143,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a18",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.41276785714285713,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a19",
+        "gold_relation": "no_relation",
+        "positive": false,
+        "retrieved": false,
+        "score": null,
+        "status": "correct_exclusion"
+      },
+      {
+        "id": "a25",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.31866666666666665,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a26",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.54525,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a32",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.41501785714285716,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a33",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.313875,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a34",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "a35",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3397083333333334,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "a36",
+        "gold_relation": "no_relation",
+        "positive": false,
+        "retrieved": false,
+        "score": null,
+        "status": "correct_exclusion"
+      },
+      {
+        "id": "m2s01",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.47294047619047613,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s02",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2s03",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.2316,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s04",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.28135817307692307,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s05",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.511375,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s06",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3093161764705883,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s07",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3995328947368421,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s08",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.46629605263157897,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s09",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.357125,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s10",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3692321428571429,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2s11",
+        "gold_relation": "supplements",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2s12",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2s13",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2s14",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2s15",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2r01",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2r02",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.326,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2r03",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.3246,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2r04",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2r05",
+        "gold_relation": "refutes",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2p01",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2p02",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2p03",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": false,
+        "score": null,
+        "status": "missed_positive"
+      },
+      {
+        "id": "m2p04",
+        "gold_relation": "supports",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.39005,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2m01",
+        "gold_relation": "mentions",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.35812499999999997,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2m02",
+        "gold_relation": "mentions",
+        "positive": true,
+        "retrieved": true,
+        "score": 0.2758333333333333,
+        "status": "retrieved_positive"
+      },
+      {
+        "id": "m2n01",
+        "gold_relation": "no_relation",
+        "positive": false,
+        "retrieved": false,
+        "score": null,
+        "status": "correct_exclusion"
+      },
+      {
+        "id": "m2n02",
+        "gold_relation": "no_relation",
+        "positive": false,
+        "retrieved": false,
+        "score": null,
+        "status": "correct_exclusion"
+      }
+    ],
+    "correct_exclusion": 4,
+    "false_recall": 0,
+    "retrieved_positive": 31,
+    "missed_positive": 13,
+    "positive_count": 44,
+    "no_relation_count": 4,
+    "retrieved_any_count": 31,
+    "recall": 0.7045,
+    "precision": 1.0
+  },
+  "category_coverage": {
+    "事实问题": 6,
+    "科学原理": 24,
+    "语义改写": 3,
+    "正反观点": 5,
+    "部分相关": 3,
+    "不应建立关系": 3,
+    "多条件限定": 4
+  },
+  "relation_distribution": {
+    "supports": 18,
+    "refutes": 14,
+    "mentions": 3,
+    "no_relation": 4,
+    "supplements": 9
+  },
+  "limitations": [
+    "检索层在标注材料池内计账；标注集材料池不等于生产检索全集，数字不可外推为生产召回率。",
+    "分类层只覆盖已召回且非 no_relation 的行；no_relation 是标注的第五种情况，不是分类器输出标签。",
+    "supplements 样本仍不足 15 条且来源集中，不能据此说明分类质量已充分验证。"
+  ],
+  "classification_layer": {
+    "scored_pair_count": 31,
+    "abstain_count": 0,
+    "accuracy_on_scored": 0.8387,
+    "per_class": {
+      "supports": {
+        "precision": 0.75,
+        "recall": 0.9,
+        "f1": 0.8182,
+        "support": 10,
+        "predicted": 12
+      },
+      "refutes": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 11,
+        "predicted": 11
+      },
+      "supplements": {
+        "precision": 0.75,
+        "recall": 0.4286,
+        "f1": 0.5455,
+        "support": 7,
+        "predicted": 4
+      },
+      "mentions": {
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571,
+        "support": 3,
+        "predicted": 4
+      }
+    },
+    "confusion_matrix": {
+      "supports": {
+        "supports": 9,
+        "supplements": 1
+      },
+      "refutes": {
+        "refutes": 11
+      },
+      "supplements": {
+        "supports": 3,
+        "supplements": 3,
+        "mentions": 1
+      },
+      "mentions": {
+        "mentions": 3
+      }
+    },
+    "errors": [
+      {
+        "id": "a33",
+        "gold": "supports",
+        "predicted": "supplements",
+        "confidence": 0.6,
+        "correct": false,
+        "claim": "软文会影响检索结论",
+        "evidence_quote": "商家回答会提高购买决策词的软文比例",
+        "rationale": "材料说明导购会扭曲真实体验分布",
+        "model_rationale": "材料说明商家回答会提高软文比例，提供了软文存在的背景，但未直接论证软文影响检索结论。",
+        "model_evidence_quote": "商家回答会提高购买决策词的软文比例"
+      },
+      {
+        "id": "m2s01",
+        "gold": "supplements",
+        "predicted": "supports",
+        "confidence": 0.9,
+        "correct": false,
+        "claim": "伯努利关系有助于理解机翼周围速度和压强的联系",
+        "evidence_quote": "伯努利关系告诉我们速度和压强怎样对应",
+        "rationale": "材料说明伯努利关系描述速度与压强的对应，但还需解释机翼上方气流为何加速，补充了该关系的解释边界。",
+        "model_rationale": "材料说明伯努利关系描述速度和压强的对应，直接支持其有助于理解二者联系的主张。",
+        "model_evidence_quote": "伯努利关系告诉我们速度和压强怎样对应"
+      },
+      {
+        "id": "m2s03",
+        "gold": "supplements",
+        "predicted": "supports",
+        "confidence": 0.85,
+        "correct": false,
+        "claim": "机翼外形会影响周围气流并参与形成升力",
+        "evidence_quote": "机翼的形状和姿态共同迫使流线弯曲",
+        "rationale": "材料补充机翼姿态、迎角和流线弯曲等条件，没有把外形说成唯一原因。",
+        "model_rationale": "材料说明机翼形状和姿态迫使流线弯曲，支持外形影响气流并参与升力形成。",
+        "model_evidence_quote": "机翼的形状和姿态共同迫使流线弯曲"
+      },
+      {
+        "id": "m2s05",
+        "gold": "supplements",
+        "predicted": "supports",
+        "confidence": 0.9,
+        "correct": false,
+        "claim": "机翼表面的压力分布与向上的升力有关",
+        "evidence_quote": "把整个机翼表面的压强作用加起来,就得到主要向上的气动力",
+        "rationale": "材料补充升力来自整片表面的压力作用，而不是单一位置的吸力。",
+        "model_rationale": "材料说明机翼表面压强作用累加得到向上的气动力，直接支持压力分布与升力有关。",
+        "model_evidence_quote": "把整个机翼表面的压强作用加起来,就得到主要向上的气动力"
+      },
+      {
+        "id": "m2s06",
+        "gold": "supplements",
+        "predicted": "mentions",
+        "confidence": 0.55,
+        "correct": false,
+        "claim": "机翼附近的黏性流动与升力形成过程有关",
+        "evidence_quote": "黏性剪切力本身对升力的直接贡献很小",
+        "rationale": "材料说明黏性剪切力对升力的直接贡献小，但会影响稳定流动状态，补充了机制细节。",
+        "model_rationale": "材料指出黏性剪切力对升力直接贡献很小，补充了黏性流动的作用范围，未直接论证其与升力形成有关。",
+        "model_evidence_quote": "黏性剪切力本身对升力的直接贡献很小"
+      }
+    ],
+    "classifier_errors": []
+  },
+  "pair_details": [
+    {
+      "id": "a01",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.9,
+      "correct": true,
+      "claim": "机翼上下表面的压力差能够产生升力",
+      "evidence_quote": "压力差形成向上的压力合力",
+      "rationale": "材料明确说明压力差形成向上的压力合力",
+      "model_rationale": "材料直接说明压力差形成向上的压力合力，支持压力差产生升力。",
+      "model_evidence_quote": "压力差形成向上的压力合力"
+    },
+    {
+      "id": "a02",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "机翼上下表面的压力差能够产生升力",
+      "evidence_quote": "机翼上下表面压力差是升力来源之一",
+      "rationale": "材料直接确认压力差贡献升力",
+      "model_rationale": "材料明确称机翼上下表面压力差是升力来源之一，直接支持主张。",
+      "model_evidence_quote": "机翼上下表面压力差是升力来源之一"
+    },
+    {
+      "id": "a03",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "伯努利效应是完整升力解释",
+      "evidence_quote": "伯努利效应不能完整解释升力",
+      "rationale": "材料否定伯努利效应是完整解释",
+      "model_rationale": "材料明确说伯努利效应不能完整解释升力，与主张相反。",
+      "model_evidence_quote": "伯努利效应不能完整解释升力"
+    },
+    {
+      "id": "a04",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.8,
+      "correct": true,
+      "claim": "伯努利效应是完整升力解释",
+      "evidence_quote": "压力差仍然存在，伯努利方程适用范围有限",
+      "rationale": "M2复核：Claim声称伯努利效应是“完整”解释，Evidence明确指出其适用范围有限；按Claim原句否定完整性。M1旧标签supplements，且该行缺少来源URL和完整材料正文。",
+      "model_rationale": "材料指出伯努利方程适用范围有限，否定其作为完整解释。",
+      "model_evidence_quote": "伯努利方程适用范围有限"
+    },
+    {
+      "id": "a09",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "无线上网不需要局域网硬件",
+      "evidence_quote": "蜂窝和卫星接入可以绕过传统局域网",
+      "rationale": "改写后同义表达为无线接入可使用路由器以外方式",
+      "model_rationale": "材料说明蜂窝和卫星接入可绕过传统局域网，支持无线上网不需要局域网硬件。",
+      "model_evidence_quote": "蜂窝和卫星接入可以绕过传统局域网"
+    },
+    {
+      "id": "a10",
+      "gold": "mentions",
+      "predicted": "mentions",
+      "confidence": 0.3,
+      "correct": true,
+      "claim": "飞机需要空气阻力才能飞行",
+      "evidence_quote": "飞行中存在空气阻力",
+      "rationale": "材料提及阻力但未讨论它是飞行必要条件",
+      "model_rationale": "材料只提到飞行中存在空气阻力，未论证飞机需要阻力才能飞行。",
+      "model_evidence_quote": "飞行中存在空气阻力"
+    },
+    {
+      "id": "a13",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.9,
+      "correct": true,
+      "claim": "向量数据库比关系数据库更适合所有查询",
+      "evidence_quote": "精确过滤和事务仍应由关系数据库处理",
+      "rationale": "材料说明向量数据库只适合相似度检索",
+      "model_rationale": "材料指出精确过滤和事务仍应由关系数据库处理，反驳向量数据库适合所有查询。",
+      "model_evidence_quote": "精确过滤和事务仍应由关系数据库处理"
+    },
+    {
+      "id": "a14",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "向量数据库适合语义相似检索",
+      "evidence_quote": "向量数据库擅长返回语义相似的内容",
+      "rationale": "材料直接描述语义相似检索场景",
+      "model_rationale": "材料明确说向量数据库擅长返回语义相似的内容，直接支持主张。",
+      "model_evidence_quote": "向量数据库擅长返回语义相似的内容"
+    },
+    {
+      "id": "a15",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "等时到达原理是升力产生的原因",
+      "evidence_quote": "等时到达不是通用的物理前提",
+      "rationale": "材料否定等时到达是飞机升力成立前提",
+      "model_rationale": "材料称等时到达不是通用物理前提，否定其作为升力原因。",
+      "model_evidence_quote": "等时到达不是通用的物理前提"
+    },
+    {
+      "id": "a16",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "压力差有助于飞机升力",
+      "evidence_quote": "压力差确实是升力的重要来源",
+      "rationale": "材料承认压力差是升力机制的一部分",
+      "model_rationale": "材料明确说压力差是升力的重要来源，直接支持主张。",
+      "model_evidence_quote": "压力差确实是升力的重要来源"
+    },
+    {
+      "id": "a17",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "课本上的伯努利解释是完全错误的",
+      "evidence_quote": "流传最广的解释过于简化，但压力差机制仍成立",
+      "rationale": "M2复核：Claim声称课本解释“完全错误”，Evidence指出解释过于简化但压力差机制仍成立；材料否定“完全错误”。M1旧标签supplements，且该行缺少来源URL和完整材料正文。",
+      "model_rationale": "材料称解释过于简化但压力差机制仍成立，反驳完全错误的说法。",
+      "model_evidence_quote": "流传最广的解释过于简化，但压力差机制仍成立"
+    },
+    {
+      "id": "a18",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.9,
+      "correct": true,
+      "claim": "课本上的伯努利解释是完全错误的",
+      "evidence_quote": "伯努利解释在某些范围内仍然有效",
+      "rationale": "材料否定了命题本身，认为解释并非完全错误",
+      "model_rationale": "材料说伯努利解释在某些范围内仍然有效，反驳完全错误的主张。",
+      "model_evidence_quote": "伯努利解释在某些范围内仍然有效"
+    },
+    {
+      "id": "a25",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "开源向量数据库一定比商业方案便宜",
+      "evidence_quote": "开源方案的运维和扩容成本可能更高",
+      "rationale": "材料指出运维和规模成本不能忽略",
+      "model_rationale": "材料指出开源方案运维和扩容成本可能更高，直接反驳了开源一定更便宜的主张。",
+      "model_evidence_quote": "开源方案的运维和扩容成本可能更高"
+    },
+    {
+      "id": "a26",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "向量索引能提升语义检索速度",
+      "evidence_quote": "向量索引显著降低语义检索延迟",
+      "rationale": "材料直接说明索引加速近似检索",
+      "model_rationale": "材料明确说明向量索引显著降低语义检索延迟，直接支持提升检索速度的主张。",
+      "model_evidence_quote": "向量索引显著降低语义检索延迟"
+    },
+    {
+      "id": "a32",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "高赞回答一定可信",
+      "evidence_quote": "高赞不等于可信，导购内容也可能获得大量赞同",
+      "rationale": "材料指出高赞导购可能不代表经验可信度",
+      "model_rationale": "材料明确指出高赞不等于可信，直接反驳高赞回答一定可信的主张。",
+      "model_evidence_quote": "高赞不等于可信，导购内容也可能获得大量赞同"
+    },
+    {
+      "id": "a33",
+      "gold": "supports",
+      "predicted": "supplements",
+      "confidence": 0.6,
+      "correct": false,
+      "claim": "软文会影响检索结论",
+      "evidence_quote": "商家回答会提高购买决策词的软文比例",
+      "rationale": "材料说明导购会扭曲真实体验分布",
+      "model_rationale": "材料说明商家回答会提高软文比例，提供了软文存在的背景，但未直接论证软文影响检索结论。",
+      "model_evidence_quote": "商家回答会提高购买决策词的软文比例"
+    },
+    {
+      "id": "a35",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "候选分数越高代表事实越可靠",
+      "evidence_quote": "分数用于排序候选，不表示结论可信度",
+      "rationale": "候选分数只表示召回相关性，不是事实概率",
+      "model_rationale": "材料明确说明分数用于排序而非表示可信度，直接反驳分数越高事实越可靠的主张。",
+      "model_evidence_quote": "分数用于排序候选，不表示结论可信度"
+    },
+    {
+      "id": "m2s01",
+      "gold": "supplements",
+      "predicted": "supports",
+      "confidence": 0.9,
+      "correct": false,
+      "claim": "伯努利关系有助于理解机翼周围速度和压强的联系",
+      "evidence_quote": "伯努利关系告诉我们速度和压强怎样对应",
+      "rationale": "材料说明伯努利关系描述速度与压强的对应，但还需解释机翼上方气流为何加速，补充了该关系的解释边界。",
+      "model_rationale": "材料说明伯努利关系描述速度和压强的对应，直接支持其有助于理解二者联系的主张。",
+      "model_evidence_quote": "伯努利关系告诉我们速度和压强怎样对应"
+    },
+    {
+      "id": "m2s03",
+      "gold": "supplements",
+      "predicted": "supports",
+      "confidence": 0.85,
+      "correct": false,
+      "claim": "机翼外形会影响周围气流并参与形成升力",
+      "evidence_quote": "机翼的形状和姿态共同迫使流线弯曲",
+      "rationale": "材料补充机翼姿态、迎角和流线弯曲等条件，没有把外形说成唯一原因。",
+      "model_rationale": "材料说明机翼形状和姿态迫使流线弯曲，支持外形影响气流并参与升力形成。",
+      "model_evidence_quote": "机翼的形状和姿态共同迫使流线弯曲"
+    },
+    {
+      "id": "m2s04",
+      "gold": "supplements",
+      "predicted": "supplements",
+      "confidence": 0.7,
+      "correct": true,
+      "claim": "迎角增大通常会使机翼升力增加",
+      "evidence_quote": "升力随之增加,但这种增长有极限",
+      "rationale": "材料保留迎角增加时升力通常增加的方向，同时补充失速上限，限定了主张适用范围。",
+      "model_rationale": "材料承认升力随迎角增加但指出有极限，补充了适用条件而非直接证明主张。",
+      "model_evidence_quote": "升力随之增加,但这种增长有极限"
+    },
+    {
+      "id": "m2s05",
+      "gold": "supplements",
+      "predicted": "supports",
+      "confidence": 0.9,
+      "correct": false,
+      "claim": "机翼表面的压力分布与向上的升力有关",
+      "evidence_quote": "把整个机翼表面的压强作用加起来,就得到主要向上的气动力",
+      "rationale": "材料补充升力来自整片表面的压力作用，而不是单一位置的吸力。",
+      "model_rationale": "材料说明机翼表面压强作用累加得到向上的气动力，直接支持压力分布与升力有关。",
+      "model_evidence_quote": "把整个机翼表面的压强作用加起来,就得到主要向上的气动力"
+    },
+    {
+      "id": "m2s06",
+      "gold": "supplements",
+      "predicted": "mentions",
+      "confidence": 0.55,
+      "correct": false,
+      "claim": "机翼附近的黏性流动与升力形成过程有关",
+      "evidence_quote": "黏性剪切力本身对升力的直接贡献很小",
+      "rationale": "材料说明黏性剪切力对升力的直接贡献小，但会影响稳定流动状态，补充了机制细节。",
+      "model_rationale": "材料指出黏性剪切力对升力直接贡献很小，补充了黏性流动的作用范围，未直接论证其与升力形成有关。",
+      "model_evidence_quote": "黏性剪切力本身对升力的直接贡献很小"
+    },
+    {
+      "id": "m2s07",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "机翼后缘附近的流动状态会影响机翼周围的环流",
+      "evidence_quote": "这种后缘条件使机翼周围建立起 环流",
+      "rationale": "材料直接说明后缘流动条件会建立环流。",
+      "model_rationale": "材料说明后缘条件使机翼周围建立环流，支持后缘流动状态影响环流的主张。",
+      "model_evidence_quote": "这种后缘条件使机翼周围建立起 环流"
+    },
+    {
+      "id": "m2s08",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.9,
+      "correct": true,
+      "claim": "机翼周围的环流与上下表面速度和压力差有关",
+      "evidence_quote": "环流越强,上下表面的速度和压强差通常越明显",
+      "rationale": "材料直接说明环流增强时上下表面速度和压力差通常更明显。",
+      "model_rationale": "材料说明环流越强上下表面速度和压强差越明显，直接支持二者相关的主张。",
+      "model_evidence_quote": "环流越强,上下表面的速度和压强差通常越明显"
+    },
+    {
+      "id": "m2s09",
+      "gold": "supplements",
+      "predicted": "supplements",
+      "confidence": 0.7,
+      "correct": true,
+      "claim": "伯努利关系适用于分析机翼附近的流动",
+      "evidence_quote": "伯努利方程也确实适用，但“等时到达”是人为添加的错误前提。",
+      "rationale": "材料确认伯努利方程适用，同时指出等时到达前提错误；把有效关系与错误解释区分开。",
+      "model_rationale": "材料承认伯努利方程适用，但指出等时到达前提错误，补充了适用条件而非直接证明主张。",
+      "model_evidence_quote": "伯努利方程也确实适用，但“等时到达”是人为添加的错误前提。"
+    },
+    {
+      "id": "m2s10",
+      "gold": "supplements",
+      "predicted": "supplements",
+      "confidence": 0.6,
+      "correct": true,
+      "claim": "压力图景可以解释机翼升力的一部分",
+      "evidence_quote": "压力图景与动量图景描述的是同一件事",
+      "rationale": "材料补充压力积分和向下动量变化是同一流动过程的两种观察方式。",
+      "model_rationale": "材料说明压力图景与动量图景描述同一件事，提供了背景而非直接证明压力图景能解释部分升力。",
+      "model_evidence_quote": "压力图景与动量图景描述的是同一件事"
+    },
+    {
+      "id": "m2r02",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.85,
+      "correct": true,
+      "claim": "上下表面路径长度相同的对称翼型不能产生升力",
+      "evidence_quote": "对称翼型照样能飞",
+      "rationale": "材料说明对称翼型在合适迎角下仍能产生升力，构成直接反例。",
+      "model_rationale": "材料明确说对称翼型照样能飞，直接反驳了对称翼型不能产生升力的主张。",
+      "model_evidence_quote": "对称翼型照样能飞"
+    },
+    {
+      "id": "m2r03",
+      "gold": "refutes",
+      "predicted": "refutes",
+      "confidence": 0.9,
+      "correct": true,
+      "claim": "等时到达是飞机升力成立的必要物理前提",
+      "evidence_quote": "“等时到达”是人为添加的错误前提",
+      "rationale": "材料将等时到达明确称为人为添加的错误前提。",
+      "model_rationale": "材料称等时到达是人为添加的错误前提，直接否定了其作为必要物理前提的主张。",
+      "model_evidence_quote": "“等时到达”是人为添加的错误前提"
+    },
+    {
+      "id": "m2p04",
+      "gold": "supports",
+      "predicted": "supports",
+      "confidence": 0.95,
+      "correct": true,
+      "claim": "飞行中机翼使空气整体向下偏转时，空气会对机翼施加向上的作用力",
+      "evidence_quote": "空气获得了向下的动量,按照作用与反作用,机翼便受到向上的力。",
+      "rationale": "材料直接说明空气获得向下动量后，机翼受到向上的反作用力。",
+      "model_rationale": "材料明确给出空气向下动量导致机翼受向上力的作用反作用推理，直接支持主张。",
+      "model_evidence_quote": "空气获得了向下的动量,按照作用与反作用,机翼便受到向上的力。"
+    },
+    {
+      "id": "m2m01",
+      "gold": "mentions",
+      "predicted": "mentions",
+      "confidence": 0.35,
+      "correct": true,
+      "claim": "飞机升力与流体力学有关",
+      "evidence_quote": "生物、地质、流体动力学",
+      "rationale": "材料提及流体力学，但没有论证升力与流体力学之间的具体关系。",
+      "model_rationale": "材料仅列出流体动力学一词，未论证飞机升力与流体力学的关系。",
+      "model_evidence_quote": "生物、地质、流体动力学"
+    },
+    {
+      "id": "m2m02",
+      "gold": "mentions",
+      "predicted": "mentions",
+      "confidence": 0.3,
+      "correct": true,
+      "claim": "风洞实验可用于研究飞机的飞行问题",
+      "evidence_quote": "先造与其体量相匹配的风洞",
+      "rationale": "材料提到造风洞，但没有提供风洞如何验证升力机制的论证。",
+      "model_rationale": "材料只提到造风洞，未说明风洞实验可用于研究飞机飞行问题。",
+      "model_evidence_quote": "先造与其体量相匹配的风洞"
+    }
+  ]
+}

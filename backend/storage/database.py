@@ -159,10 +159,20 @@ def get_conn(path: Path | None = None) -> Iterator[sqlite3.Connection]:
 
 
 def reset_db(path: Path | None = None) -> None:
-    """清空所有表（测试用）。"""
+    """清空所有表（测试用）。
+
+    **文件或表不存在时要建出来，不能直接返回。**
+
+    之前的实现是「文件存在 → DELETE，不存在 → return」，导致：
+        本地有库文件  → 测试全过
+        全新服务器    → 没建表 → 后续所有用例报 no such table
+
+    这个问题在开发机上永远发现不了，因为开发机的库文件一直存在。
+    部署到干净环境才第一次暴露 —— 属于「测试假设了本地状态」的典型。
+    """
     db = path or db_path()
-    if not db.exists():
-        return
+    # 文件不存在时 init_db 会建库建表；存在时也能幂等地补齐缺失的表
+    init_db(db)
     with sqlite3.connect(db) as conn:
         for table in ("tasks", "knowledge_packages", "scripts", "trace_events", "cache_entries"):
             conn.execute(f"DELETE FROM {table}")

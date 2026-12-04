@@ -25,6 +25,7 @@ import time
 from dataclasses import dataclass
 
 from api.schemas.generation import AskData
+from knowledge.question_retriever import retrieve_for_question
 from llm_client import LLMError, default_client
 from models.knowledge import KnowledgePackage
 from services.question_grounding import (
@@ -37,7 +38,7 @@ from services.store import get_package
 from storage.repositories import trace_repo
 
 
-# ---------------- Retriever：A 的接口占位 ----------------
+# ---------------- Retriever：A 的包内能力 ----------------
 
 class PackageQuestionRetriever:
     """调 A 的包内检索能力。
@@ -46,13 +47,29 @@ class PackageQuestionRetriever:
 
         retrieve_for_question(package, question) -> RetrievedContext
 
-    目前未接入，返回空 context，让 API 骨架先能跑。
-    A 交付后在此处替换实现，C 的其他代码不用动。
+    结果仍由本地 package 对象提供，关系标签保留在 package.claim_evidences。
     """
 
     def retrieve(self, package: KnowledgePackage, question: str) -> RetrievedContext:
-        # TODO(M3-2): A 交 retrieve_for_question 后接入，并做 ID 归属校验
-        return RetrievedContext()
+        context = retrieve_for_question(package, question)
+        claim_ids = {claim.claim_id for claim in package.claims}
+        evidence_ids = {evidence.evidence_id for evidence in package.evidence}
+        controversy_ids = {item.controversy_id for item in package.controversies}
+        claims = [claim for claim in context.claims if claim.claim_id in claim_ids]
+        evidence = [item for item in context.evidence if item.evidence_id in evidence_ids]
+        included_claim_ids = {claim.claim_id for claim in claims}
+        included_evidence_ids = {item.evidence_id for item in evidence}
+        controversies = [
+            item for item in context.controversies
+            if item.controversy_id in controversy_ids
+            and set(item.claim_ids).issubset(claim_ids)
+            and set(item.evidence_ids).issubset(evidence_ids)
+            and (
+                set(item.claim_ids) & included_claim_ids
+                or set(item.evidence_ids) & included_evidence_ids
+            )
+        ]
+        return RetrievedContext(claims=claims, evidence=evidence, controversies=controversies)
 
 
 # ---------------- Trace ----------------

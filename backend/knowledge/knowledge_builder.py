@@ -8,17 +8,17 @@ pkg = build_knowledge_package(evidences, query)
 
 内部串联四步，顺序不能反：
 
-    extract  →  merge  →  match  →  finalize
+    extract  →  merge  →  match  →  enrich  →  finalize
 
 反了会出问题：先 match 再 merge，ClaimEvidence 会指向被删掉的 claim_id。
 
 ## M1 的边界
 
 争议、共识、未解问题用**规则推导**（从 Claim 状态和关系直接算），不用 LLM。
-类比、术语、关联问题留空 —— 那是 M2 的 A2-6/7/8。
+类比、术语、关联问题只从当前包内的已采纳 Claim/Evidence 生成；不可溯源时留空。
 
-这样 B 的 Script Generator 现在就有素材（有争议、有共识、有证据引用），
-不会因为等 M2 而空转。
+这样 B 的 Script Generator 有素材（有争议、有共识、有证据引用），M3 的术语、
+类比与关联问题也会在 finalize 前基于当前包内容生成。
 
 ## 不允许做的事
 
@@ -44,6 +44,7 @@ from models.claim import apply_claim_evidence
 from evidence.claim_extractor import extract_claims
 from evidence.claim_merger import merge_claims
 from evidence.evidence_matcher import match_evidence
+from knowledge.package_enrichment import generate_package_enrichment
 
 
 @dataclass
@@ -264,12 +265,27 @@ def build_knowledge_package(
         controversies=controversies,
         consensus=consensus,
         unresolved_questions=unresolved,
-        analogy=None,                      # M2: A2-6
-        glossary=[],                       # M3: A2-7（M2 范围冻结，明确延期）
-        related_questions=[],              # M3: A2-8（M2 范围冻结，明确延期）
+        analogy=None,
+        glossary=[],
+        related_questions=[],
     )
 
-    # ⑦ finalize + 校验
+    # ⑦ 生成有包内来源的增强内容；模型失败时保留兼容的空值。
+    analogy, glossary, related_questions, provenance, warnings, enrichment_calls = (
+        generate_package_enrichment(pkg)
+    )
+    pkg.analogy = analogy
+    pkg.glossary = glossary
+    pkg.related_questions = related_questions
+    pkg.trace.append({
+        "stage": "knowledge_enrichment",
+        "items": provenance,
+        "llm_calls": enrichment_calls,
+    })
+    report.llm_calls += enrichment_calls
+    report.warnings.extend(warnings)
+
+    # ⑧ finalize + 校验
     pkg.finalize()
     pkg.assert_ready()
 

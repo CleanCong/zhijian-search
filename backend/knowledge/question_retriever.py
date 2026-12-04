@@ -1,0 +1,145 @@
+"""Deterministic retrieval and context assembly within one KnowledgePackage."""
+
+from __future__ import annotations
+
+import re
+
+from models import KnowledgePackage
+from services.question_grounding import RetrievedContext
+
+_CJK = re.compile(r"[\u4e00-\u9fff]+")
+_WORD = re.compile(r"[a-z0-9]{2,}")
+_STOP = {
+    "的是", "可以", "什么", "怎么", "如何", "为什么", "為什", "以及", "一个",
+    "这个", "那个", "我们", "没有", "是否", "有关", "相关", "请问", "能否",
+}
+_MAX_CLAIMS = 8
+_MAX_EVIDENCE = 16
+
+
+def _tokens(text: str) -> set[str]:
+    tokens: set[str] = set()
+    normalized = (text or "").lower()
+    for segment in _CJK.findall(normalized):
+        if len(segment) == 1:
+            tokens.add(segment)
+        else:
+            tokens.update(
+                gram for gram in (segment[i:i + 2] for i in range(len(segment) - 1))
+                if gram not in _STOP
+            )
+    tokens.update(_WORD.findall(normalized))
+    return tokens
+
+
+def _score(query: str, text: str, query_tokens: set[str]) -> float:
+    text_tokens = _tokens(text)
+    if not text_tokens:
+        return 0.0
+    overlap = len(query_tokens & text_tokens)
+    if not overlap:
+        return 0.0
+    normalized_query = re.sub(r"\s+", "", query).lower()
+    normalized_text = re.sub(r"\s+", "", text).lower()
+    phrase_bonus = 2.0 if len(normalized_query) >= 2 and normalized_query in normalized_text else 0.0
+    return overlap / len(query_tokens) + phrase_bonus
+
+
+def retrieve_for_question(package: KnowledgePackage, question: str) -> RetrievedContext:
+    """Return relevant claims and their in-package evidence and controversies.
+
+    Relations are not rewritten or reclassified: callers receive the original package
+    objects and can resolve all four relation types through `package.claim_evidences`.
+    No database or external search is performed.
+    """
+    question = (question or "").strip()
+    query_tokens = _tokens(question)
+    if not question or not query_tokens:
+        return RetrievedContext()
+
+    claims_by_id = {claim.claim_id: claim for claim in package.claims}
+    evidence_by_id = {item.evidence_id: item for item in package.evidence}
+    claim_scores = {
+        claim.claim_id: _score(question, claim.claim_text, query_tokens)
+        for claim in package.claims
+    }
+    evidence_scores = {
+        item.evidence_id: _score(
+            question,
+            " ".join((item.title, item.content)),
+            query_tokens,
+        )
+        for item in package.evidence
+    }
+
+    selected_claim_ids = {
+        claim_id for claim_id, score in claim_scores.items() if score > 0
+    }
+    selected_evidence_ids = {
+        evidence_id for evidence_id, score in evidence_scores.items() if score > 0
+    }
+
+    for relation in package.claim_evidences:
+        if relation.claim_id in selected_claim_ids:
+            selected_evidence_ids.add(relation.evidence_id)
+        if relation.evidence_id in selected_evidence_ids:
+            selected_claim_ids.add(relation.claim_id)
+
+    # Legacy packages can carry only Claim.evidence_ids; preserve their linked materials.
+    for claim_id in tuple(selected_claim_ids):
+        claim = claims_by_id.get(claim_id)
+        if claim:
+            selected_evidence_ids.update(claim.evidence_ids)
+            selected_evidence_ids.update(claim.origin_evidence_ids)
+
+    ranked_claims = sorted(
+        (claims_by_id[cid] for cid in selected_claim_ids if cid in claims_by_id),
+        key=lambda claim: (claim_scores.get(claim.claim_id, 0), claim.claim_id),
+        reverse=True,
+    )[:_MAX_CLAIMS]
+    included_claim_ids = {claim.claim_id for claim in ranked_claims}
+
+    # Keep evidence connected to returned claims as well as directly matched evidence.
+    included_evidence_ids = {
+        relation.evidence_id
+        for relation in package.claim_evidences
+        if relation.claim_id in included_claim_ids
+    }
+    for claim in ranked_claims:
+        included_evidence_ids.update(claim.evidence_ids)
+        included_evidence_ids.update(claim.origin_evidence_ids)
+    included_evidence_ids.update(
+        evidence_id for evidence_id in selected_evidence_ids
+        if any(
+            relation.claim_id in included_claim_ids
+            and relation.evidence_id == evidence_id
+            for relation in package.claim_evidences
+        )
+    )
+    ranked_evidence = sorted(
+        (evidence_by_id[eid] for eid in included_evidence_ids if eid in evidence_by_id),
+        key=lambda item: (evidence_scores.get(item.evidence_id, 0), item.evidence_id),
+        reverse=True,
+    )[:_MAX_EVIDENCE]
+    included_evidence_ids = {item.evidence_id for item in ranked_evidence}
+
+    # Bound claims to those with a selected evidence relation or direct text match.
+    ranked_claims = [
+        claim for claim in ranked_claims
+        if claim_scores.get(claim.claim_id, 0) > 0
+        or any(
+            relation.claim_id == claim.claim_id and relation.evidence_id in included_evidence_ids
+            for relation in package.claim_evidences
+        )
+    ]
+    included_claim_ids = {claim.claim_id for claim in ranked_claims}
+    controversies = [
+        item for item in package.controversies
+        if set(item.claim_ids) & included_claim_ids
+        or set(item.evidence_ids) & included_evidence_ids
+    ]
+    return RetrievedContext(
+        claims=ranked_claims,
+        evidence=ranked_evidence,
+        controversies=controversies,
+    )

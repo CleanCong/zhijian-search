@@ -123,15 +123,26 @@ def switch_depth(task_id: str, payload: SwitchDepthRequest, request: Request) ->
         ), request_id=_rid(request))
 
 
-@router.get("/generations/{task_id}/trace")
-def get_trace(task_id: str, request: Request):
+@router.get("/generations/{trace_id}/trace")
+def get_trace(trace_id: str, request: Request):
     """执行轨迹。
 
     用户问「为什么这条没证据」时看这个：
     能回答候选多少对、分析了几对、跳过几对、LLM 调了几次。
+
+    也接受 package_id：追问的 Trace 以知识包为键（一个包可能被多个任务复用，
+    挂到某个任务下反而会串）。以前只认 task_id，导致「为什么这题判 inference」
+    数据在库里却查不到 —— 只能翻 sqlite，现场没法解释。
     """
-    task_service.get(task_id)          # 不存在会抛 TASK_NOT_FOUND
-    return ok(trace_repo.summary(task_id), _rid(request))
+    record_id = trace_id
+    try:
+        task_service.get(trace_id)
+    except Exception:
+        # 不是任务就试知识包；两者都没有才报原来的错
+        if not trace_repo.list_by_task(trace_id):
+            raise
+        record_id = trace_id
+    return ok(trace_repo.summary(record_id), _rid(request))
 
 
 @router.delete("/generations/{task_id}", response_model=CancelResponse)

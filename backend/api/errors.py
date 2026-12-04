@@ -66,6 +66,16 @@ async def http_exception_handler(request: Request, exc) -> JSONResponse:
     code = code_map.get(status, "HTTP_ERROR")
     detail = getattr(exc, "detail", "")
     message = detail if isinstance(detail, str) else "请求参数不合法"
+
+    # 静态音频例外：/media/audio 是给 <audio> 标签和 nginx 用的，
+    # 缺文件回 200 会让播放器拿到一段 JSON 当音频、让监控看不出 404。
+    # 这里保留真实状态码，其余接口仍统一 200 + code（前端按 code 判断）。
+    if request.url.path.startswith("/media/audio"):
+        return JSONResponse(
+            status_code=status,
+            content=fail(code, message, _rid(request), detail={"http_status": status}).model_dump(),
+        )
+
     return JSONResponse(
         status_code=200,
         content=fail(code, message, _rid(request), detail={"http_status": status}).model_dump(),

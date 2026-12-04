@@ -222,7 +222,10 @@ def test_ask_returns_placeholder(client):
     pid = client.get(f"{P}/generations/{tid}/result").json()["data"]["package_id"]
     d = client.post(f"{P}/packages/{pid}/questions", json={"question": "倒飞怎么解释"}).json()["data"]
     assert d["placeholder"] is True
-    assert d["answer"]["text"]
+    assert isinstance(d["answer"], str) and d["answer"]
+    # 占位也必须符合 M3 冻结契约
+    assert d["grounding"] == "unknown"
+    assert d["evidence_ids"] == []
 
 
 # ---------------- 回归：warnings 不能在收尾时被抹掉 ----------------

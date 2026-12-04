@@ -51,15 +51,14 @@ def ask(package_id: str, payload: AskRequest, request: Request) -> AskResponse:
     pkg = get_package(package_id)
     if pkg is None:
         raise ApiException(TASK_NOT_FOUND, f"知识包不存在：{package_id}")
+    # 占位也必须符合 M3 冻结契约 —— answer 是 str，grounding 三分类
+    # 否则前端按契约解析时会拿到 dict 当字符串用
     return AskResponse(
         data=AskData(
-            answer={
-                "text": "追问功能尚未接入（M2 实现）。当前返回占位内容。",
-                "key_points": [],
-                "related_claims": [],
-                "evidence_ids": [],
-            },
-            sources=[],
+            answer="追问功能尚未接入（M3 实现）。当前返回占位内容。",
+            grounding="unknown",
+            evidence_ids=[],
+            claim_ids=[],
             need_more_retrieval=False,
             placeholder=True,
         ),

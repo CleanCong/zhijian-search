@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from api.schemas.response import ApiError
@@ -120,7 +122,21 @@ class RelatedQuestionsResponse(BaseModel):
 
 
 class AskData(BaseModel):
-    answer: dict
+    """追问响应。
+
+    M3 冻结契约：grounding 三分类是产品安全边界，
+    不是模型自报标签 —— 由 C 的 GroundingDecider 确定性判定。
+
+    命名用 evidence，不用 cached_evidence：
+    cached 会被误读成缓存命中，但这里表达的是知识依据类型。
+    """
+
+    answer: str
+    grounding: Literal["evidence", "inference", "unknown"] = "unknown"
+    evidence_ids: list[str] = Field(default_factory=list)
+    claim_ids: list[str] = Field(default_factory=list)
+
+    # 前端过渡字段，M3-4 集成完成后移除
     sources: list[dict] = Field(default_factory=list)
     need_more_retrieval: bool = False
     placeholder: bool = False

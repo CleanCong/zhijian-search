@@ -1,0 +1,186 @@
+"""追问的 grounding 判定。
+
+## 为什么单独一个模块
+
+`evidence / inference / unknown` 是 M3 的产品安全边界，不是模型自报的标签。
+
+原则（顺序不能反）：
+
+    先由代码决定「允许使用哪些依据」
+    再让模型基于这些依据组织语言
+
+如果反过来——模型先写答案再自己选标签——三分类就失去意义，
+而且模型没有能力区分「材料支持我」和「材料只是相关」。
+
+## 两条最容易踩的坑
+
+1. 检索到了 Evidence，但它 refutes 答案
+   → refutes 关系不进 allowed_evidence_ids，不能判 evidence
+
+2. Claim 本身 insufficient 或 disputed
+   → 不能包装成确定事实，最多 inference
+
+## 不做什么
+
+· 不调模型
+· 不查数据库
+· 不做全网检索
+· 不生成答案文本
+
+这个模块只做一件事：看包内材料，给出确定性的分类和允许引用的 ID。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+from models.claim import Claim, ClaimEvidence
+from models.evidence import Evidence
+from models.knowledge import Controversy, KnowledgePackage
+
+
+class Grounding(str, Enum):
+    """答案的知识依据类型。
+
+    命名注意：用 evidence，不用 cached_evidence。
+    cached 会被误读成「缓存命中」，但这里表达的是知识依据，
+    缓存是技术实现，不该混进来源分类。
+    """
+
+    EVIDENCE = "evidence"
+    INFERENCE = "inference"
+    UNKNOWN = "unknown"
+
+
+@dataclass
+class RetrievedContext:
+    """A 的包内检索能力返回的材料。
+
+    ID 必须属于当前 package。C 侧仍会再校验一次，
+    不信任上游，避免跨包引用。
+    """
+
+    claims: list[Claim] = field(default_factory=list)
+    evidence: list[Evidence] = field(default_factory=list)
+    controversies: list[Controversy] = field(default_factory=list)
+
+
+@dataclass
+class GroundingDecision:
+    """判定结果。
+
+    allowed_* 是「模型被允许引用的 ID」，不是「检索到的所有 ID」。
+    reason 写 Trace，不返回前端。
+    """
+
+    grounding: Grounding
+    allowed_evidence_ids: list[str] = field(default_factory=list)
+    allowed_claim_ids: list[str] = field(default_factory=list)
+    reason: str = ""
+
+
+# 只有这些关系算「材料支持主张」
+_SUPPORTING_RELATIONS = frozenset({"supports"})
+
+# 这些状态不能作为确定事实
+_WEAK_CLAIM_STATUSES = frozenset({"insufficient", "disputed"})
+
+
+def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> GroundingDecision:
+    """确定性判定 grounding。
+
+    判定顺序固定：
+
+        ① 找 supports + accepted 的 ClaimEvidence
+        ② 对应 Claim 状态正常 → EVIDENCE
+        ③ 否则有相关且被采信的 Claim → INFERENCE
+        ④ 否则 → UNKNOWN
+
+    整个过程不调模型、不查外部。同样的输入永远得到同样的输出。
+    """
+    # 建立包内白名单，防 A 返回包外 ID
+    package_claim_ids = {c.claim_id for c in package.claims}
+    package_evidence_ids = {e.evidence_id for e in package.evidence}
+
+    ctx_claims = [c for c in ctx.claims if c.claim_id in package_claim_ids]
+    ctx_evidence_ids = {e.evidence_id for e in ctx.evidence if e.evidence_id in package_evidence_ids}
+
+    if not ctx_claims and not ctx_evidence_ids:
+        return GroundingDecision(
+            grounding=Grounding.UNKNOWN,
+            reason="包内没有检索到相关材料",
+        )
+
+    # 关系表以包里的为准，不用 ctx 自带的关系 —— 真相在 package.claim_evidences
+    supporting_links: list[ClaimEvidence] = []
+    any_accepted_link = False
+
+    for link in package.claim_evidences:
+        if link.claim_id not in {c.claim_id for c in ctx_claims}:
+            continue
+        if link.evidence_id not in ctx_evidence_ids:
+            continue
+        if link.review_status != "accepted":
+            # 模型说了但还没采信 —— 不能当依据
+            continue
+        any_accepted_link = True
+        if link.relation in _SUPPORTING_RELATIONS:
+            supporting_links.append(link)
+
+    # ① 有直接支持性证据，且对应 Claim 状态不是 insufficient / disputed
+    claim_by_id = {c.claim_id: c for c in ctx_claims}
+    strong_evidence_ids: list[str] = []
+    for link in supporting_links:
+        claim = claim_by_id.get(link.claim_id)
+        if claim is None:
+            continue
+        if claim.evidence_status in _WEAK_CLAIM_STATUSES:
+            continue
+        strong_evidence_ids.append(link.evidence_id)
+
+    if strong_evidence_ids:
+        return GroundingDecision(
+            grounding=Grounding.EVIDENCE,
+            allowed_evidence_ids=_dedup(strong_evidence_ids),
+            allowed_claim_ids=[link.claim_id for link in supporting_links
+                               if link.evidence_id in strong_evidence_ids],
+            reason="存在被采信的 supports 关系，且对应 Claim 状态正常",
+        )
+
+    # ② 有被采信的关系，但只有推断价值
+    if any_accepted_link or ctx_claims:
+        # 写清「哪条 Claim 是什么状态」，Trace 才能解释为什么不是 evidence
+        weak_claims = [
+            f"{c.claim_id}({c.evidence_status})" for c in ctx_claims
+            if c.evidence_status in _WEAK_CLAIM_STATUSES
+        ]
+        # refutes / supplements / mentions 关系都只能算推断材料
+        inference_claims = [c.claim_id for c in ctx_claims] if ctx_claims else []
+        return GroundingDecision(
+            grounding=Grounding.INFERENCE,
+            allowed_claim_ids=_dedup(inference_claims),
+            # 有相关 Evidence 也带上，但只作为背景，不冒充支持
+            allowed_evidence_ids=_dedup(sorted(ctx_evidence_ids)),
+            reason=(
+                "没有可用的直接支持证据；"
+                f"弱状态 Claim: {','.join(weak_claims) or '无'}；"
+                "按推断处理（evidence_ids 仅作背景，不代表支持答案）"
+            ),
+        )
+
+    return GroundingDecision(
+        grounding=Grounding.UNKNOWN,
+        reason="包内材料不足以判定依据",
+    )
+
+
+def _dedup(items: list[str]) -> list[str]:
+    """保序去重。ID 顺序稳定，便于 Trace 对比。"""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out

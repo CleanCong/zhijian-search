@@ -216,16 +216,21 @@ def test_package_not_found(client):
     assert d["error"]["code"] == "TASK_NOT_FOUND"
 
 
-def test_ask_returns_placeholder(client):
+def test_ask_returns_honest_unknown(client):
+    """A 的检索还没接入 → 必须诚实说 unknown，不能编造答案。
+
+    这就是 M3 的安全底线：没有依据时宁可说不知道。
+    """
     tid = client.post(f"{P}/generations", json={"query": "飞机升力", "depth": "beginner"}).json()["data"]["task_id"]
     wait_done(client, tid)
     pid = client.get(f"{P}/generations/{tid}/result").json()["data"]["package_id"]
     d = client.post(f"{P}/packages/{pid}/questions", json={"question": "倒飞怎么解释"}).json()["data"]
-    assert d["placeholder"] is True
+    assert d["placeholder"] is False
     assert isinstance(d["answer"], str) and d["answer"]
-    # 占位也必须符合 M3 冻结契约
     assert d["grounding"] == "unknown"
     assert d["evidence_ids"] == []
+    assert d["claim_ids"] == []
+    assert "没有足够依据" in d["answer"]
 
 
 # ---------------- 回归：warnings 不能在收尾时被抹掉 ----------------

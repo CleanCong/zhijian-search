@@ -13,6 +13,8 @@ from api.schemas.generation import (
     RelatedQuestionsResponse,
 )
 from api.schemas.response import AskRequest
+from services.question_service import question_answer_service
+from services.question_service import question_answer_service
 from services.store import get_package
 
 router = APIRouter(tags=["knowledge"])
@@ -43,24 +45,18 @@ def get_related(package_id: str, request: Request) -> RelatedQuestionsResponse:
 
 @router.post("/packages/{package_id}/questions", response_model=AskResponse)
 def ask(package_id: str, payload: AskRequest, request: Request) -> AskResponse:
-    """追问。阶段 4 接入真实模型，现在先返回结构化占位。
+    """追问。 grounding 由 C 确定性判定，模型只组织答案。
 
-    刻意返回 need_more_retrieval=False 并注明「占位」，
-    避免前端误以为追问已经能用。
+    A 的包内检索接口尚未接入，当前 Retriever 返回空 context，
+    因此真实调用会得到 grounding=unknown 的诚实回答，而不是编造。
     """
     pkg = get_package(package_id)
     if pkg is None:
         raise ApiException(TASK_NOT_FOUND, f"知识包不存在：{package_id}")
-    # 占位也必须符合 M3 冻结契约 —— answer 是 str，grounding 三分类
-    # 否则前端按契约解析时会拿到 dict 当字符串用
-    return AskResponse(
-        data=AskData(
-            answer="追问功能尚未接入（M3 实现）。当前返回占位内容。",
-            grounding="unknown",
-            evidence_ids=[],
-            claim_ids=[],
-            need_more_retrieval=False,
-            placeholder=True,
-        ),
+
+    data = question_answer_service.ask(
+        package_id=package_id,
+        question=payload.question,
         request_id=_rid(request),
     )
+    return AskResponse(data=data, request_id=_rid(request))

@@ -56,6 +56,19 @@ class _NoLLM:
     available = False
 
 
+class _StubLLM:
+    """记录提示词的假模型：用来验证「模型只能看到被允许的材料」。"""
+
+    available = True
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def chat(self, system: str, user: str, **_kw) -> str:
+        self.prompts.append(user)
+        return "这是组织好的回答。"
+
+
 class _StubRetriever:
     def __init__(self, ctx: RetrievedContext) -> None:
         self._ctx = ctx
@@ -116,3 +129,50 @@ def test_unknown_when_retriever_returns_nothing(monkeypatch):
     assert data.claim_ids == []
     assert "没有足够依据" in data.answer
     assert tracer.traces[0].grounding.value == "unknown"
+
+
+def test_evidence_path_carries_supporting_ids(monkeypatch):
+    """有被采信的 supports → evidence，且只带支持项"""
+    c = _claim("c1")
+    e_yes, e_no = _evidence("e1"), _evidence("e2")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e_yes, e_no],
+        claim_evidences=[
+            ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports"),
+            ClaimEvidence(claim_id="c1", evidence_id="e2", relation="refutes"),
+        ],
+    )
+    svc, _, tracer = _service(pkg, RetrievedContext(claims=[c], evidence=[e_yes, e_no]), monkeypatch)
+
+    data = svc.ask("pkg_t", "这怎么解释")
+
+    assert data.grounding == "evidence"
+    assert data.evidence_ids == ["e1"]
+    assert "e2" not in data.evidence_ids
+    assert tracer.traces[0].refuting_evidence_ids == ["e2"]
+
+
+def test_prompt_never_contains_refuting_material(monkeypatch):
+    """反驳材料不能出现在模型提示词里 —— 否则模型可能把它写成支持性陈述"""
+    c = _claim("c1")
+    e_yes, e_no = _evidence("e1"), _evidence("e2")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e_yes, e_no],
+        claim_evidences=[
+            ClaimEvidence(claim_id="c1", evidence_id="e1", relation="supports"),
+            ClaimEvidence(claim_id="c1", evidence_id="e2", relation="refutes"),
+        ],
+    )
+    svc, _, _ = _service(pkg, RetrievedContext(claims=[c], evidence=[e_yes, e_no]), monkeypatch)
+    llm = _StubLLM()
+    monkeypatch.setattr("services.question_service.default_client", lambda: llm)
+
+    svc.ask("pkg_t", "这怎么解释")
+
+    assert llm.prompts, "应当调用过一次模型"
+    prompt = llm.prompts[0]
+    assert "[Evidence e1]" in prompt
+    assert "[Evidence e2]" not in prompt      # 反驳材料不喂给模型
+    assert "测试材料 e2" not in prompt

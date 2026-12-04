@@ -102,6 +102,20 @@ Controversies 相关争议
 
 C 拿到你组织的材料后，由他做唯一的答案生成和 evidence / inference / unknown 判定。
 
+**有一点和你的实现有关**：C 只从你的返回值里取 **ID**，
+Claim / Evidence 对象一律从当前 Package 里重新取，不采信你返回的对象内容。
+
+所以：
+
+```
+· ID 必须是当前 Package 里真实存在的（C 会过滤包外 ID）
+· 不需要复制对象、不需要重算证据状态，返回引用即可
+· 但不要为了"看起来更相关"改写 claim_text 或状态 —— 那些改了也不生效
+```
+
+反过来也说明：你返回的 `Controversies` 目前 C 不消费（判定只用到
+Claims / Evidence / ClaimEvidence），可以正常返回，留给 M3-3 展示用。
+
 ---
 
 ## 四、Schema 冻结约束（不可破）

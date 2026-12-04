@@ -140,16 +140,33 @@ class GroundingDecision:
    且对应 Claim 的 evidence_status 不是 insufficient / disputed
    → EVIDENCE
 
-③ 否则若有相关 Claim（存在 accepted 关系）
-   → INFERENCE
+③ 否则若「推断依据」实打实存在 → INFERENCE
+   依据只认两种：
+     · 至少一条被采信的 supports / refutes / supplements 关系
+     · Claim 自身 evidence_status 是 supported / partially_supported
    allowed_claim_ids = 这些 claim_id
    allowed_evidence_ids 必须为空 —— 推断没有「支持答案的证据」，
    交给模型的只有 Claim，反驳/背景材料留在 Trace
 
-④ 否则
-   → UNKNOWN
+④ 否则（检索到东西，但没有一条能当依据）→ UNKNOWN
    两个列表为空
 ```
+
+**「检索到 Claim」不等于「有推断依据」**（2026-12-04 定）：
+
+```
+关系全是 pending        → UNKNOWN     未核对的材料不能包装成推断
+只有 mentions           → UNKNOWN     提到过不等于支持或反对，只能作背景
+Claim 是 insufficient /
+disputed 且无采信关系    → UNKNOWN     主张自己就没被采信，不能当依据
+Claim 状态 supported    → INFERENCE   生成阶段已采信过这条主张，
+                                      主张本身算包内材料
+```
+
+这条口径的理由：`Claim.evidence_status` 默认就是 `insufficient`，
+所以「有 Claim」在真实数据里可能只意味着抽取到了一句未经核对的话。
+把这种情况说成 inference，等于用「推断」的措辞掩盖「没有依据」——
+和 `unknown` 要表达的诚实恰好相反。
 
 **两种必防的坑**：
 
@@ -302,6 +319,19 @@ retrieve_for_question(package: KnowledgePackage, question: str) -> RetrievedCont
 ```
 
 A 只要把这个函数稳定下来，C 就能独立推进 API，不用等三个知识字段全部完成。
+
+**C 侧的 ID 校验不只查归属**：
+
+```
+只查 ID 属于当前包 → 不够
+  上游可以返回合法 ID 配一个被改过的对象，
+  比如把 evidence_status 从 insufficient 改成 supported，判定就会误判成 evidence
+
+做法：检索结果只当作 ID 清单，对象一律从 package 白名单重新取
+```
+
+所以 A 返回的 Claim / Evidence 对象内容 C 不会直接采信，只有 ID 有用。
+A 那边不用为此做额外处理，按正常结构返回即可。
 
 ---
 

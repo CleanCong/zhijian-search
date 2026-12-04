@@ -100,6 +100,15 @@ _REFUTING_RELATIONS = frozenset({"refutes"})
 # 这些状态不能作为确定事实
 _WEAK_CLAIM_STATUSES = frozenset({"insufficient", "disputed"})
 
+# 这些状态说明「知识包自己已经采信过这条主张」。
+# 注意 Claim.evidence_status 默认就是 insufficient，所以这个判定是有意义的。
+_STRONG_CLAIM_STATUSES = frozenset({"supported", "partially_supported"})
+
+# 能单独支撑「推断」的关系。
+# mentions 只是"提到了"，材料不说明任何立场，单靠它不足以构成推断依据，
+# 只能作背景。
+_INFERENCE_RELATIONS = frozenset({"supports", "refutes", "supplements"})
+
 
 def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> GroundingDecision:
     """确定性判定 grounding。
@@ -114,10 +123,23 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
     整个过程不调模型、不查外部。同样的输入永远得到同样的输出。
     """
     # 建立包内白名单，防 A 返回包外 ID
-    package_claim_ids = {c.claim_id for c in package.claims}
+    package_claims = {c.claim_id: c for c in package.claims}
     package_evidence_ids = {e.evidence_id for e in package.evidence}
 
-    ctx_claims = [c for c in ctx.claims if c.claim_id in package_claim_ids]
+    # 检索结果只用来提供 ID —— 对象一律从 package 白名单里重新取。
+    #
+    # 只校验 ID 归属是不够的：上游可以返回一个合法 ID 配一个被改过的对象
+    # （故意或 bug），比如把 evidence_status 从 insufficient 改成 supported，
+    # 判定就会误判成 evidence。判定依据必须来自知识包本身。
+    ctx_claims: list[Claim] = []
+    _seen_claims: set[str] = set()
+    for c in ctx.claims:
+        pkg_claim = package_claims.get(c.claim_id)
+        if pkg_claim is None or c.claim_id in _seen_claims:
+            continue
+        _seen_claims.add(c.claim_id)
+        ctx_claims.append(pkg_claim)
+
     ctx_evidence_ids = {e.evidence_id for e in ctx.evidence if e.evidence_id in package_evidence_ids}
 
     if not ctx_claims and not ctx_evidence_ids:
@@ -176,8 +198,23 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
                       if refuting_ids else ""),
         )
 
-    # ② 有被采信的关系或相关 Claim，但只能推断
-    if supporting_links or refuting_links or background_links or ctx_claims:
+    # ② 推断的依据必须实打实存在，不能「检索到 Claim 就算有依据」
+    #
+    # 两种才算：
+    #   ① 至少一条被采信的 supports / refutes / supplements 关系
+    #      （mentions 只是"提到了"，单靠它不构成推断依据）
+    #   ② Claim 自身状态已经是 supported / partially_supported
+    #      —— 说明知识包在生成阶段已经采信过这条主张，
+    #         即使这次没检索到它的证据，主张本身仍是包内已核对的内容
+    has_inference_material = any(
+        link.relation in _INFERENCE_RELATIONS
+        for link in (*supporting_links, *refuting_links, *background_links)
+    )
+    strong_status_claims = [
+        c for c in ctx_claims if c.evidence_status in _STRONG_CLAIM_STATUSES
+    ]
+
+    if has_inference_material or strong_status_claims:
         # 写清「哪条 Claim 是什么状态」，Trace 才能解释为什么不是 evidence
         weak_claims = [
             f"{c.claim_id}({c.evidence_status})" for c in ctx_claims
@@ -190,6 +227,8 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
             notes.append(f"存在反驳材料 {','.join(refuting_ids)}，不作为答案依据")
         if background_ids:
             notes.append(f"背景材料 {','.join(background_ids)} 仅相关，不构成支持")
+        if not has_inference_material:
+            notes.append("推断依据来自 Claim 自身已采信的状态")
 
         return GroundingDecision(
             grounding=Grounding.INFERENCE,
@@ -200,6 +239,27 @@ def decide_grounding(ctx: RetrievedContext, package: KnowledgePackage) -> Ground
             refuting_evidence_ids=refuting_ids,
             background_evidence_ids=background_ids,
             reason="；".join(notes) + "；按推断处理，evidence_ids 置空",
+        )
+
+    # ③ 只有未采信的关系、或只有弱状态 Claim
+    #
+    # 检索到了东西，但没有任何一条能当依据：关系全 pending，
+    # 或只有 mentions，或 Claim 自己就是 insufficient / disputed。
+    # 这时必须诚实说不知道 —— 把未核对的材料包装成推断，
+    # 等于用"推断"的措辞掩盖"没有依据"。
+    if ctx_claims or refuting_ids or background_ids or ctx_evidence_ids:
+        pending_only = not has_inference_material and not strong_status_claims
+        return GroundingDecision(
+            grounding=Grounding.UNKNOWN,
+            refuting_evidence_ids=refuting_ids,
+            background_evidence_ids=background_ids,
+            reason=(
+                "检索到材料，但没有任何一条构成可用的推断依据"
+                f"（Claim {len(ctx_claims)} 条，"
+                f"状态: {','.join(f'{c.claim_id}({c.evidence_status})' for c in ctx_claims) or '无'}；"
+                + ("关系均未采信；" if pending_only else "")
+                + "按 unknown 处理"
+            ),
         )
 
     return GroundingDecision(

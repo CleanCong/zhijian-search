@@ -43,7 +43,7 @@ ALL_LABELS = (*CLASSIFIER_LABELS, "no_relation", "not_retrieved", "abstain")
 def _build_pairs(rows: list[dict[str, Any]]) -> tuple[
     list[Claim], list[Evidence], dict[tuple[str, str], tuple[Claim, Evidence]]
 ]:
-    """与 evaluate_matcher.evaluate 相同的构建方式：一行 = 一个独立的小材料池。"""
+    """Build gold pairs and one shared candidate pool from the annotated rows."""
     claims: list[Claim] = []
     evidences_by_id: dict[str, Evidence] = {}
     annotated_pairs: dict[tuple[str, str], tuple[Claim, Evidence]] = {}

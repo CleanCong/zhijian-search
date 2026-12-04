@@ -36,6 +36,7 @@ export default function ControversyPanel({
   budget,
 }: Props) {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
+  const [cardOpen, setCardOpen] = useState(true)
 
   const claimById = new Map(claims.map((claim) => [claim.claim_id, claim]))
 
@@ -46,7 +47,19 @@ export default function ControversyPanel({
 
   return (
     <div className="controversy-card">
-      <h3>{controversy.title}</h3>
+      <h3>
+        <button
+          type="button"
+          className="controversy-toggle"
+          onClick={() => setCardOpen(!cardOpen)}
+          aria-expanded={cardOpen}
+        >
+          {controversy.title}
+          <span className={`chevron${cardOpen ? ' is-open' : ''}`} aria-hidden="true" />
+        </button>
+      </h3>
+      {cardOpen && (
+        <>
       <p className="controversy-desc">{controversy.description}</p>
       <div className="viewpoints">
         {controversy.viewpoints.map((view, index) => {
@@ -109,11 +122,22 @@ export default function ControversyPanel({
                                 <span className={`relation relation-${kind}`}>
                                   {label}
                                 </span>
-                                <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
-                                  {item.title}
-                                </a>
+                                {item.url ? (
+                                  // 纯跳转查看原始来源；不触发新检索、不创建新任务。
+                                  <a href={item.url} target="_blank" rel="noreferrer">
+                                    {item.title}
+                                  </a>
+                                ) : (
+                                  <span>{item.title}</span>
+                                )}
                               </div>
                               {quote && <p className="source-quote">「{quote}」</p>}
+                              {item.content && (
+                                <details className="source-raw">
+                                  <summary>查看原文</summary>
+                                  <p>{item.content}</p>
+                                </details>
+                              )}
                               <p className="source-line">{sourceLine(item)}</p>
                             </div>
                           ),
@@ -127,6 +151,8 @@ export default function ControversyPanel({
           )
         })}
       </div>
+        </>
+      )}
     </div>
   )
 }

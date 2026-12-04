@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getTraceBudget } from '../../api/generation'
+import { health } from '../../api/knowledge'
 import packageData from '../../mock/package.json'
 import packageDisplayData from '../../mock/package-display.json'
 import traceData from '../../mock/trace.json'
 import { normalizePackage } from '../../types/package'
 import { normalizeBudget, type TraceBudget } from '../../types/trace'
+import AnalogyPanel from './AnalogyPanel'
 import ClaimCard from './ClaimCard'
 import ControversyPanel from './ControversyPanel'
-import QuestionPanel from './QuestionPanel'
+import GlossaryList from './GlossaryList'
+import QuestionPanel, { type QuestionPrefill } from './QuestionPanel'
 import {
   effectiveBudget,
   traceNotice,
@@ -49,8 +52,27 @@ export default function KnowledgePanel({
     taskId ? 'loading' : 'demo',
   )
   const [fetchedBudget, setFetchedBudget] = useState<TraceBudget | null>(null)
+  // M3 功能开关：默认 false，拿不到 health 或字段缺失时都不主动调用追问 API。
+  const [dialogueEnabled, setDialogueEnabled] = useState(false)
+  // 关联问题点击 → 预填当前包内追问，同时滚动到追问区。
+  const [prefill, setPrefill] = useState<QuestionPrefill | null>(null)
   // 有真实 task_id 时绝不回退 demoBudget：拿不到就是「暂不可用」。
   const budget = effectiveBudget(traceState, fetchedBudget, demoBudget)
+
+  useEffect(() => {
+    let alive = true
+    health()
+      .then((data) => {
+        if (alive) setDialogueEnabled(data.features?.dialogue === true)
+      })
+      .catch(() => {
+        // 健康检查失败保持关闭：宁可不用追问，也不能误调用后端。
+        if (alive) setDialogueEnabled(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!taskId) {
@@ -102,22 +124,20 @@ export default function KnowledgePanel({
         )}
       </section>
 
-      {/* 术语前置：先懂词，再看复杂说法 */}
+      {/* 术语前置：点开术语可看定义对应的包内说法（M3-3） */}
       {data.glossary.length > 0 && (
         <section className="mini-block">
           <div className="section-head">
             <h2>先懂这几个词</h2>
-            <span className="section-hint">后面的说法会用到</span>
+            <span className="section-hint">点术语看对应的说法</span>
           </div>
-          <dl className="glossary-list">
-            {data.glossary.map((item) => (
-              <div key={item.term} className="glossary-item">
-                <dt>{item.term}</dt>
-                <dd>{item.definition}</dd>
-              </div>
-            ))}
-          </dl>
+          <GlossaryList items={data.glossary} claims={data.claims} />
         </section>
+      )}
+
+      {/* 类比：必须连同「哪里不成立」一起展示 */}
+      {data.analogy.title && (
+        <AnalogyPanel analogy={data.analogy} claims={data.claims} />
       )}
 
       {/* 观点卡：全部主张都在；低可信只折叠，不删除 */}
@@ -175,25 +195,45 @@ export default function KnowledgePanel({
         </section>
       )}
 
-      <QuestionPanel />
+      <QuestionPanel
+        packageId={data.package_id}
+        evidence={data.evidence}
+        claims={data.claims}
+        enabled={dialogueEnabled}
+        prefill={prefill}
+      />
 
-      {/* 关联问题 */}
+      {/* 关联问题：点击进入当前包内追问并预填；有 url 时另给「查看原问题」纯跳转 */}
       {data.related_questions.length > 0 && (
         <section className="mini-block">
           <div className="section-head">
             <h2>可以继续问</h2>
+            <span className="section-hint">在当前知识包内追问</span>
           </div>
           <ul className="related-list">
             {data.related_questions.map((item) => (
               <li key={item.question_id}>
-                {item.url ? (
-                  <a href={item.url} target="_blank" rel="noreferrer">
-                    {item.question}
-                  </a>
-                ) : (
-                  <span>{item.question}</span>
-                )}
+                <button
+                  type="button"
+                  className="related-ask"
+                  onClick={() =>
+                    setPrefill({ question: item.question, nonce: Date.now() + Math.random() })
+                  }
+                >
+                  {item.question}
+                  <span aria-hidden="true">→</span>
+                </button>
                 <span className="related-reason">{item.reason}</span>
+                {item.url && (
+                  <a
+                    className="related-source"
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    查看原问题
+                  </a>
+                )}
               </li>
             ))}
           </ul>

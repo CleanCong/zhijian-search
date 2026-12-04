@@ -500,6 +500,385 @@
   color: var(--signal);
 }
 
+/* ── M3 追问答案：grounding 三态一眼可分辨 ─────────────────
+   不只靠颜色，还用「标签文案 + 边框样式」三重区分；
+   evidence 墨绿实线 / inference 赭石虚线 / unknown 中性灰无强调。 */
+
+.answer-view {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.answer-evidence {
+  border: 1px solid var(--accent);
+  border-left: 4px solid var(--accent);
+}
+
+.answer-inference {
+  border: 1px dashed var(--signal);
+  border-left: 4px solid var(--signal);
+  background: var(--signal-soft);
+}
+
+.answer-unknown {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink-faint);
+}
+
+.answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.grounding-badge {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* 有依据：墨绿实底 */
+.grounding-evidence {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+/* 推断：赭石虚框，刻意区别于「已证实」的实底标签 */
+.grounding-inference {
+  color: var(--signal);
+  background: var(--surface);
+  border: 1px dashed var(--signal);
+}
+
+/* 暂无依据：中性灰，不用任何强调色 */
+.grounding-unknown {
+  color: var(--ink-soft);
+  background: #f0efea;
+  border: 1px solid var(--line);
+}
+
+.grounding-note {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.inference-warning {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--signal);
+  border-left: 3px solid var(--signal);
+}
+
+.answer-text {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.answer-unknown .answer-text {
+  color: var(--ink-soft);
+}
+
+.unknown-notice {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.answer-sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.source-caption {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.answer-claim-list,
+.answer-evidence-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.answer-claim-list li {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+.answer-evidence-list li {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.answer-evidence-list a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.answer-evidence-list a:hover {
+  text-decoration: underline;
+}
+
+.answer-evidence-list .source-quote,
+.answer-evidence-list .source-line {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.answer-request-id {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+/* ---- M3 探索交互：术语 / 类比 / 来源原文 / 追问 ---- */
+
+.glossary-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  cursor: pointer;
+}
+
+.glossary-term:hover {
+  text-decoration: underline;
+}
+
+.glossary-definition {
+  margin: 0;
+}
+
+.glossary-detail {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.glossary-caption {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.glossary-claims {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.glossary-claims li {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.analogy-card {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.analogy-toggle,
+.controversy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  cursor: pointer;
+}
+
+.analogy-toggle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.controversy-toggle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.analogy-toggle:hover,
+.controversy-toggle:hover {
+  color: var(--accent);
+}
+
+.analogy-detail {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.analogy-explanation {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.analogy-mappings {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.analogy-mappings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.analogy-mappings li span:nth-child(2) {
+  color: var(--accent);
+}
+
+.analogy-limitations {
+  padding: 12px 14px;
+  border-left: 2px solid var(--signal);
+  background: var(--signal-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.analogy-limitations strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--signal);
+}
+
+.analogy-limitations ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.analogy-related {
+  margin-top: 14px;
+}
+
+.source-raw {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.source-raw summary {
+  cursor: pointer;
+}
+
+.source-raw p {
+  margin: 6px 0 0;
+  line-height: 1.6;
+}
+
+.question-block {
+  scroll-margin-top: 24px;
+}
+
+.question-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--signal);
+  background: var(--signal-soft);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.question-error button {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.question-answer {
+  margin-top: 18px;
+}
+
+.question-asked {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.related-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--accent);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.related-ask:hover {
+  text-decoration: underline;
+}
+
+.related-source {
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--ink-faint) !important;
+}
+
 @media (max-width: 600px) {
   .conclusion-text {
     font-size: 20px;

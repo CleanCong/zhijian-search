@@ -109,11 +109,22 @@ export default function ClaimCard({
                     <span className={`relation relation-${kind}`}>
                       {label}
                     </span>
-                    <a href={item.url ?? undefined} target="_blank" rel="noreferrer">
-                      {item.title}
-                    </a>
+                    {item.url ? (
+                      // 纯跳转查看原始来源；不触发新检索、不创建新任务。
+                      <a href={item.url} target="_blank" rel="noreferrer">
+                        {item.title}
+                      </a>
+                    ) : (
+                      <span>{item.title}</span>
+                    )}
                   </div>
                   {quote && <p className="source-quote">「{quote}」</p>}
+                  {item.content && (
+                    <details className="source-raw">
+                      <summary>查看原文</summary>
+                      <p>{item.content}</p>
+                    </details>
+                  )}
                   <p className="source-line">{sourceLine(item)}</p>
                 </li>
               ))}

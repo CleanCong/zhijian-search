@@ -16,7 +16,9 @@
     "test:audio": "esbuild tests/audio-sync.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-sync.cjs && node node_modules/.cache/audio-sync.cjs",
     "test:audio-status": "esbuild tests/audio-status.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-status.cjs && node node_modules/.cache/audio-status.cjs",
     "test:task-url": "esbuild tests/task-url.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/task-url.cjs && node node_modules/.cache/task-url.cjs",
-    "test:drift": "esbuild tests/audio-drift.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-drift.cjs && node node_modules/.cache/audio-drift.cjs"
+    "test:drift": "esbuild tests/audio-drift.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/audio-drift.cjs && node node_modules/.cache/audio-drift.cjs",
+    "test:grounding": "esbuild tests/grounding.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/grounding.cjs && node node_modules/.cache/grounding.cjs",
+    "test:m3": "esbuild tests/m3-interaction.test.ts --bundle --platform=node --format=cjs --outfile=node_modules/.cache/m3-interaction.cjs && node node_modules/.cache/m3-interaction.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",

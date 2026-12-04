@@ -39,6 +39,16 @@ from api.routes import discovery, generation, health, knowledge
 # 建库建表（幂等）。WAL 模式，重启数据不丢。
 init_db()
 
+# 启动就把 backend/.env 注入进程环境。
+#
+# 之前只有 llm_client 在「第一次调模型」时才 load_env()，于是音频阶段能不能
+# 拿到 DASHSCOPE_API_KEY，取决于流水线有没有先跑过 LLM —— 顺序凑巧就成功，
+# 顺序一变就报「未配置凭证」。配置来源不该依赖调用顺序。
+from llm_client import load_env as _load_env  # noqa: E402
+
+_load_env()
+
+
 def _bootstrap_tts_providers() -> None:
     """按环境变量注册 TTS 供应商。
 

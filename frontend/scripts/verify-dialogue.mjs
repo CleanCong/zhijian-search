@@ -1,5 +1,14 @@
 // M3-4 联调验收：开关打开后，前端真的调后端、按三类 grounding 渲染。
-// 零依赖，复用 cdp.mjs。用法：node scripts/verify-dialogue.mjs <app-url>
+//
+// 覆盖三态，不只是 evidence / unknown：
+//   包内问题   → 有依据 + 来源列表
+//   有争议问题 → 推断 + 推断警示 + 不渲染"支持性证据"
+//   包外问题   → 暂无依据 + 来源为空
+//
+// 断言的是「判定 → 契约 → 渲染」这条链。答案文本可以用降级文案
+// （LLM_DISABLED=1）以便重复执行；真实模型下的表现另有运行记录。
+//
+// 用法：node scripts/verify-dialogue.mjs "<带 task_id 的 /app/ 地址>"
 import { CDP, newPage, evaluate, waitReady, sleep } from './cdp.mjs'
 
 const CDP_PORT = process.env.CDP_PORT || '9222'
@@ -34,30 +43,43 @@ async function ask(question) {
   })()`)
   await sleep(120)
   await run(`document.querySelector('.question-form button')?.click()`)
-  await sleep(4000)
+  await sleep(3000)
   return run(`(() => {
     const box = document.querySelector('.answer-view')
+    if (!box) return { missing: true }
     return {
-      text: box?.textContent || '',
-      cls: box?.className || '',
-      badge: box?.querySelector('.grounding-badge, .answer-grounding')?.textContent?.trim() || '',
-      sources: box?.querySelectorAll('.answer-sources li, .answer-evidence li').length || 0,
+      kind: box.getAttribute('data-grounding') || '',
+      badge: box.querySelector('.grounding-badge')?.textContent?.trim() || '',
+      warning: box.querySelector('.inference-warning')?.textContent?.trim() || '',
+      evidenceItems: box.querySelectorAll('.answer-evidence-list li').length,
+      sources: box.querySelectorAll('.answer-sources li').length,
     }
   })()`)
 }
 
-const grounded = await ask('为什么高原上煮不熟鸡蛋')
-check('包内问题：渲染出答案且标为有依据',
-  grounded.text.length > 20 && /evidence/.test(grounded.cls) &&
-  (grounded.badge.includes('有依据') || grounded.text.includes('有依据')),
-  `badge="${grounded.badge}", sources=${grounded.sources}`)
+// 1. 包内问题 → evidence
+const grounded = await ask('机翼上下表面的压力差产生升力')
+check('包内问题：标为有依据并渲染证据来源',
+  grounded.kind === 'evidence' && grounded.badge.includes('有依据') && grounded.evidenceItems > 0,
+  `badge="${grounded.badge}", evidence=${grounded.evidenceItems}`)
 
+// 2. 有争议的主张 → inference
+const inferred = await ask('伯努利原理')
+check('推断：标为推断且给出推断警示',
+  inferred.kind === 'inference' && inferred.badge.includes('推断') &&
+  inferred.warning.includes('不是已证实的事实'),
+  `badge="${inferred.badge}", warning="${inferred.warning.slice(0, 18)}…"`)
+check('推断：evidence_ids 为空时不渲染成支持性证据',
+  inferred.evidenceItems === 0,
+  `evidenceItems=${inferred.evidenceItems}`)
+
+// 3. 包外问题 → unknown
 const off = await ask('西藏有哪些著名寺庙')
-check('包外问题：标为暂无依据且不渲染证据',
-  /unknown/.test(off.cls) && (off.badge.includes('暂无依据') || off.text.includes('暂无依据')) && off.sources === 0,
+check('包外问题：标为暂无依据且不渲染来源',
+  off.kind === 'unknown' && off.badge.includes('暂无依据') && off.sources === 0,
   `badge="${off.badge}", sources=${off.sources}`)
 
-check('追问真的打到了后端', calls.length >= 2, `requests=${calls.length}`)
+check('追问真的打到了后端', calls.length >= 3, `requests=${calls.length}`)
 
 await cdp.send('Target.closeTarget', { targetId })
 cdp.close()

@@ -46,6 +46,21 @@ python -X utf8 -m pytest backend\tests\test_package_enrichment.py backend\tests\
 本次会话中 pytest 启动被沙箱拒绝读取全局 `pytest` 安装文件，故新增测试未能执行。
 Python AST 语法解析和 `git diff --check` 已通过。
 
-**真实模型生成验收尚未完成**：本次没有进行真实 API 生成调用，因此不附伪造的生成样例。
-后续应在授权的运行环境执行一次真实 `build_knowledge_package()`，检查三字段内容及
-`trace.items` 中所有 Claim/Evidence ID 均属于该包，并保存实际输出作为验收证据。
+**真实模型生成验收由 C 在集成阶段完成**（A 交付时未执行，此处补记）：
+
+```
+时间     2026-12-04 23:3x
+运行     C 侧集成验收，PIPELINE_MODE=real（真实知乎检索 + 真实模型）
+提交     5e5bae4（A 的 8cdc905 之后）
+知识包   kp_6398601541，17 条 Claim / 30 条 Evidence
+结果     Glossary 6 条、Analogy 1 条（limitations 2 条）、Related 7 条
+         （4 条 llm + 3 条 zhihu_discovery 带 URL）
+溯源     trace[0].items 共 14 条，Claim/Evidence ID 越界 0 条
+```
+
+也就是说：A 交付时「未跑真实生成」属实，但该缺口已在 C 的集成验收中补上，
+不是遗留项。结论见 `M3-C-集成验收记录.md` 第二节。
+
+另外，C 在接入时修了本目录两个实现 bug（`FakeLLM.chat_json` 签名、
+`len(found)` 未定义 + `seen_questions` 作用域），细节见 C 的集成记录第三节——
+所以上面「本次未能执行测试」的那 4 个用例现在是通过状态。

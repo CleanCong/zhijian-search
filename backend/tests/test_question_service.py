@@ -151,6 +151,7 @@ def test_evidence_path_carries_supporting_ids(monkeypatch):
     assert data.evidence_ids == ["e1"]
     assert "e2" not in data.evidence_ids
     assert tracer.traces[0].refuting_evidence_ids == ["e2"]
+    assert tracer.traces[0].background_evidence_ids == []
 
 
 def test_prompt_never_contains_refuting_material(monkeypatch):
@@ -232,3 +233,55 @@ def test_normal_answer_keeps_evidence(monkeypatch):
 
     assert data.grounding == "evidence"
     assert data.evidence_ids == ["e1"]
+
+
+def test_trace_keeps_background_material(monkeypatch):
+    """只有背景材料时仍判 unknown，但 Trace 要留下「检到过」的痕迹
+
+    否则排查时只看「unknown + 空 ID」会误以为是检索没召回。
+    """
+    c = _claim("c1", "insufficient")
+    e = _evidence("e1")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e],
+        claim_evidences=[ClaimEvidence(claim_id="c1", evidence_id="e1", relation="mentions")],
+    )
+    svc, _, tracer = _service(pkg, RetrievedContext(claims=[c], evidence=[e]), monkeypatch)
+
+    data = svc.ask("pkg_t", "这怎么解释")
+
+    assert data.grounding == "unknown"
+    assert tracer.traces[0].background_evidence_ids == ["e1"]
+    assert tracer.traces[0].refuting_evidence_ids == []
+
+
+def test_hedged_answer_keeps_inference(monkeypatch):
+    """答案既说"依据不足"又给了推断 → 保留 inference
+
+    真实出现过：模型答「材料只有一条待验证线索……但存在争议，
+    基于现有材料可以推测……」——这是推断，不是拒答。
+    判 unknown 会把已经给出的推断藏起来，反而不如 inference 诚实。
+    """
+    c = _claim("c1", "disputed")
+    e = _evidence("e1")
+    pkg = KnowledgePackage(
+        package_id="pkg_t", query="测试问题",
+        claims=[c], evidence=[e],
+        claim_evidences=[ClaimEvidence(claim_id="c1", evidence_id="e1", relation="refutes")],
+    )
+    svc, _, _ = _service(pkg, RetrievedContext(claims=[c], evidence=[e]), monkeypatch)
+
+    class _HedgingLLM:
+        available = True
+        def chat(self, system, user, **_kw):
+            return ("当前知识包没有足够依据完整回答这个问题。"
+                    "材料只有一条待验证线索，但该说法存在争议。"
+                    "基于现有材料可以推测，它与升力有关。")
+
+    monkeypatch.setattr("services.question_service.default_client", lambda: _HedgingLLM())
+
+    data = svc.ask("pkg_t", "伯努利原理")
+
+    assert data.grounding == "inference"
+    assert data.evidence_ids == []      # 推断仍不带证据 ID

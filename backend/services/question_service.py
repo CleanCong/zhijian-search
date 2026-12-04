@@ -83,6 +83,7 @@ class AskTrace:
     evidence_ids: list[str]
     claim_ids: list[str]
     refuting_evidence_ids: list[str]
+    background_evidence_ids: list[str]
     duration_ms: int
     reason: str
 
@@ -108,6 +109,9 @@ class QuestionTraceService:
                 "claim_ids": trace.claim_ids,
                 # 反驳材料不进响应，但排查时要知道它存在
                 "refuting_evidence_ids": trace.refuting_evidence_ids,
+                # 背景材料（supplements / mentions）同样不进响应，
+                # 但「明明有材料却判成 unknown / inference」时要能看出它确实被检到过
+                "background_evidence_ids": trace.background_evidence_ids,
                 "reason": trace.reason,
             },
         )
@@ -204,14 +208,33 @@ def _fallback_answer(decision: GroundingDecision) -> str:
 # 分类权威仍在 GroundingDecider，这里只是防两者互相矛盾。
 _REFUSAL_MARKERS = ("没有足够依据", "无法回答", "无足够依据")
 
+# 这些是"把话说成推断而不是事实"的措辞。
+#
+# 有保留措辞的答案，即使同时说了"依据不足"，仍然是在给推断 ——
+# 真实出现过的例子：
+#   「材料中只有一条待验证线索……但该说法存在争议，不能作为确定结论。
+#     基于现有材料可以推测，伯努利原理与飞机升力有关」
+# 这种答案判 unknown 会把已经给出的推断藏起来，反而不如 inference 诚实。
+_INFERENCE_HEDGES = ("推测", "推断", "可能", "似乎", "或许", "大概")
+
 
 def _guard_grounding_consistency(
     answer: str, decision: GroundingDecision
 ) -> GroundingDecision:
-    """答案明说无法回答时，把 grounding 降到 unknown。"""
+    """答案明说无法回答时，把 grounding 降到 unknown。
+
+    两个条件同时成立才降：
+      ① 出现拒答措辞
+      ② 整段没有任何保留措辞（说明它不是在给推断，而是真的答不了）
+
+    只有 ① 就降会误伤带保留措辞的推断 —— 那种答案说"材料不足"是
+    诚实的限定，不是说"我答不了"。
+    """
     if decision.grounding == Grounding.UNKNOWN:
         return decision
     if not any(marker in answer for marker in _REFUSAL_MARKERS):
+        return decision
+    if any(hedge in answer for hedge in _INFERENCE_HEDGES):
         return decision
 
     return GroundingDecision(
@@ -263,6 +286,7 @@ class QuestionAnswerService:
             evidence_ids=decision.allowed_evidence_ids,
             claim_ids=decision.allowed_claim_ids,
             refuting_evidence_ids=decision.refuting_evidence_ids,
+            background_evidence_ids=decision.background_evidence_ids,
             duration_ms=duration_ms,
             reason=decision.reason,
         ))

@@ -59,17 +59,34 @@ package_enrichment 的 `if len(found) >= 4`
 连带修 `_fallback_answer`：evidence 分支原来返回「没有足够依据回答」，
 等于自己把 evidence 打成自相矛盾。
 
-## 五、前后端联调（开关打开）
+## 五、前后端联调（开关打开，三态全验）
 
 ```
 真实浏览器（Edge + CDP），后端 DIALOGUE_ENABLED=1，前端 /app/?task_id=...
 
-包内问题   → 徽章「有依据」，渲染 11 条来源
-包外问题   → 徽章「暂无依据」，来源 0 条
-网络        → 2 次 POST /questions，确实打到后端
+包 kp_mock_001（LLM_DISABLED=1，答案用固定降级文案以便重复执行）
+  机翼上下表面的压力差产生升力 → evidence   徽章「有依据」，3 条证据
+  伯努利原理                 → inference  徽章「推断」，推断警示，证据 0 条
+  西藏有哪些著名寺庙          → unknown    徽章「暂无依据」，来源 0 条
+  网络                        → 3 次 POST /questions
 ```
 
-脚本：`frontend/scripts/verify-dialogue.mjs`（零依赖，复用 `cdp.mjs`）。
+5/5 PASS。脚本：`frontend/scripts/verify-dialogue.mjs`（零依赖，复用 `cdp.mjs`）。
+
+**关于 inference 这条的诚实说明**：答案文本是降级文案（关掉了模型），
+因为要用它做可重复断言。这条验证的是「判定 → 契约 → 前端渲染」，
+不验证模型文笔；evidence / unknown 在真实模型下的表现见第一节。
+推断警示是前端常量（`INFERENCE_WARNING`），与答案文本无关，所以这条证据是有效的。
+
+### 5.1 顺带修的一处判定问题
+
+联调前发现「伯努利原理」被判成 unknown，而答案其实给了条件式推断
+（「材料只有一条待验证线索……可以推测……」）。原因是一致性守卫把
+带保留措辞的答案也降级了。
+
+守卫收窄为：出现拒答措辞**且**整段没有任何保留措辞，才降级。
+带「推测 / 推断 / 可能」的答案保留 inference —— 那种答案说「依据不足」
+是诚实的限定，不是说「我答不了」。两个方向都有测试。
 
 ## 六、遗留（不影响 M3 结论）
 
@@ -88,8 +105,8 @@ package_enrichment 的 `if len(found) >= 4`
 M3-1 三字段真实填充 + 溯源    通过（14 条账本 0 越界）
 M3-2 包内追问 + 三分类        通过（evidence / inference / unknown 各自成立）
 M3-3 交互展示                 B 自测 99 项 + 浏览器 7/7，C 复核通过
-M3-4 前后端集成               通过（3/3）
-回归                          后端 499 passed
+M3-4 前后端集成               通过（三态 5/5）
+回归                          后端 501 passed
 ```
 
 **待办**：A/B/C 联合签认；M2 密钥闭环另算，不阻塞 M3。

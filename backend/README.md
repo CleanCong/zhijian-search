@@ -14,8 +14,11 @@ uvicorn main:app --reload --port 8000
 首次启动会自动建库（`_data/app.db`，SQLite + WAL）。
 
 ```bash
-python -m pytest tests -q      # 应 426 passed
+python -m pytest tests -q
 ```
+
+测试基线不写死在这里——数字会变，写死必然过期。
+当前基线见 [`docs/team/README.md`](../docs/team/README.md)。
 
 ## 目录
 

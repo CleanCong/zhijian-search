@@ -135,7 +135,20 @@ await evaluate(
   })()`,
 )
 await sleep(100)
-await clickPlay()
+// 真实鼠标事件才算用户手势；脚本 click() 在无头 Edge 会被自动播放策略拦截，
+// 导致音频停在 paused=true，rAF 探针永远等不到 ended。
+const playBox = await evaluate(cdp, sessionId, `(() => {
+  const b = document.querySelector('.play-button')
+  b.scrollIntoView({ block: 'center' })
+  const r = b.getBoundingClientRect()
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+})()`)
+await sleep(300)
+for (const type of ['mousePressed', 'mouseReleased']) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type, x: playBox.x, y: playBox.y, button: 'left', clickCount: 1,
+  }, sessionId)
+}
 let probe = null
 const deadline = Date.now() + 6000
 while (Date.now() < deadline) {

@@ -70,7 +70,7 @@ TLS     = TLSv1.2 / TLSv1.3，实测协商 TLSv1.3 + TLS_AES_256_GCM_SHA384
 
 ## 四、验证结果
 
-### 4.1 服务器本机（`https://127.0.0.1`，脚本 `verify-https.sh`）
+### 4.1 服务器本机（`https://127.0.0.1`，脚本 `scripts/verify_https.sh`）
 
 ```
 PASS 14 / FAIL 0

@@ -285,6 +285,15 @@ def filter_payload(payload: dict, *, state: str | None = None,
 
     raw_counts = payload.get("counts") or {}
     counts = {_norm_state(k) or k: v for k, v in raw_counts.items()}
+    retrieval = payload.get("retrieval") or {}
+    slot_counts = retrieval.get("counts") or {}
+    # 旧轨迹没有 not_found 段：用检索槽位与无候选 Claim 现算一份，
+    # 免得 A 在两类任务上写两套判空逻辑。
+    not_found = payload.get("not_found") or {
+        "retrieval_empty_slots": slot_counts.get(SLOT_EMPTY, 0),
+        "retrieval_failed_slots": slot_counts.get(SLOT_FAILED, 0),
+        "claims_without_candidates": len(payload.get("claims_without_candidates") or []),
+    }
     return {
         "version": payload.get("version"),
         "task_id": payload.get("task_id"),
@@ -293,8 +302,8 @@ def filter_payload(payload: dict, *, state: str | None = None,
         "filter_reasons": payload.get("filter_reasons"),
         "defer_reasons": payload.get("defer_reasons"),
         "relation_counts": payload.get("relation_counts"),
-        "retrieval": payload.get("retrieval"),
-        "not_found": payload.get("not_found"),
+        "retrieval": retrieval or None,
+        "not_found": not_found,
         "claims_without_candidates": payload.get("claims_without_candidates"),
         "reconciled": counts.get("reconciled"),
         "matched": total,

@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
+import time
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,17 @@ CLI_PATH = os.environ.get(
 
 DEFAULT_TIMEOUT = 20
 DEFAULT_COUNT = 10
+
+# 知乎 CLI 不能在并发下调用。
+#
+# 实测：4 个进程同时 search，其中 2 个 stdout 为空、返回码 4；
+# 单独调用每次都正常。流水线会同时发 3 个查询 × 2 个渠道，
+# 于是整轮检索全部"CLI 无输出"→ 0 条证据 → 任务 failed。
+# 这不是限流文案问题，是 CLI 内部串行要求，所以这里用锁兜住。
+_CLI_LOCK = threading.Lock()
+
+# 空输出时重试一次；CLI 偶发空返回，不必立刻判死
+_CLI_RETRY = 1
 
 
 class ZhihuError(RuntimeError):
@@ -51,20 +64,30 @@ def search(query: str, count: int = DEFAULT_COUNT, channel: str = "zhihu",
     if not Path(CLI_PATH).exists():
         raise ZhihuError(f"找不到知乎 CLI：{CLI_PATH}")
 
-    try:
-        proc = subprocess.run(
-            [CLI_PATH, "search", channel, "--query", query, "--count", str(count)],
-            capture_output=True,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise ZhihuError(f"检索超时（{timeout}s）：{query}") from exc
-    except OSError as exc:
-        raise ZhihuError(f"无法执行 CLI：{exc}") from exc
+    # 串行执行：并发会让 CLI 静默返回空（实测返回码 4、stdout 为空）
+    with _CLI_LOCK:
+        raw = ""
+        stderr = ""
+        for attempt in range(_CLI_RETRY + 1):
+            try:
+                proc = subprocess.run(
+                    [CLI_PATH, "search", channel, "--query", query, "--count", str(count)],
+                    capture_output=True,
+                    timeout=timeout,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ZhihuError(f"检索超时（{timeout}s）：{query}") from exc
+            except OSError as exc:
+                raise ZhihuError(f"无法执行 CLI：{exc}") from exc
 
-    raw = proc.stdout.decode("utf-8", errors="replace").strip()
+            raw = proc.stdout.decode("utf-8", errors="replace").strip()
+            stderr = proc.stderr.decode("utf-8", errors="replace").strip()[:200]
+            if raw:
+                break
+            if attempt < _CLI_RETRY:
+                time.sleep(0.3)      # 让上一次调用彻底退出再试
+
     if not raw:
-        stderr = proc.stderr.decode("utf-8", errors="replace").strip()[:200]
         raise ZhihuError(f"CLI 无输出，stderr：{stderr or '(空)'}")
 
     try:

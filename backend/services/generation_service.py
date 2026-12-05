@@ -44,6 +44,11 @@ STAGE_TRACE_NAME = {
 }
 
 
+def MISMATCHED_CACHE_ID(package_id: str) -> bool:
+    """mock 产物的 ID 前缀。真实模式命中这类缓存必须当未命中。"""
+    return package_id.startswith("kp_mock")
+
+
 def _sleep(task_id: str, stage: str) -> bool:
     """模拟耗时，期间允许被取消。返回 False 表示已取消。"""
     total = STAGE_DELAY.get(stage, 0.5)
@@ -119,6 +124,20 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 hit = lookup_package(query)
                 if hit.hit and hit.package_id:
                     cached_pkg = get_package(hit.package_id)
+                    # 真实模式绝不能复用 mock 包。
+                    #
+                    # 缓存键只看 query 与检索参数，不区分模式；而 mock 模式的包
+                    # 也会写缓存（为了让两套模式行为一致）。结果：先 mock 跑过的
+                    # 问题，之后真实模式提问会直接拿到 4 条假 Claim 的 kp_mock_001，
+                    # 任务却标 completed —— 演示时这就是"看起来真实、内容全是假"。
+                    # 实测「天空为什么是蓝色」踩到过。
+                    if cached_pkg is not None and mode != "mock" and MISMATCHED_CACHE_ID(
+                        cached_pkg.package_id
+                    ):
+                        task_service.add_note(
+                            task_id, f"忽略缓存：{cached_pkg.package_id} 是 mock 包，真实模式重跑"
+                        )
+                        cached_pkg = None
                     if cached_pkg is not None:
                         cache_hit = True
                         task_service.set_fields(

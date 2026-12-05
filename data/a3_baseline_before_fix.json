@@ -1,0 +1,237 @@
+{
+  "package": "C:\\Users\\可怜虫\\WorkBuddy\\2026-11-21-16-17-02\\data\\kp_6472052179.json",
+  "retrieval": [
+    {
+      "question": "为什么天空是蓝色",
+      "query_tokens": [
+        "天空",
+        "蓝色"
+      ],
+      "above_threshold": 9,
+      "max_claims": 8,
+      "top_score": 1.0,
+      "tied_at_top": 9,
+      "returned": [
+        "cl_b2_013",
+        "cl_b2_008",
+        "cl_b2_007",
+        "cl_b2_006",
+        "cl_b2_005",
+        "cl_b2_002",
+        "cl_b1_014",
+        "cl_b1_013"
+      ],
+      "critical_claim": "cl_b1_001",
+      "critical_score": 1.0,
+      "critical_returned": false,
+      "critical_tied": 9,
+      "critical_truncated": true,
+      "critical_support": {
+        "accepted_support_count": 3,
+        "evidence_ids": [
+          "ev_zh_0003",
+          "ev_zh_0011",
+          "ev_zh_0014"
+        ]
+      },
+      "evidence_in_context": 16,
+      "not_returned_though_scored": [
+        "cl_b1_001"
+      ],
+      "ranked_preview": [
+        {
+          "claim_id": "cl_b1_001",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b1_013",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b1_014",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_002",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_005",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_006",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_007",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_008",
+          "score": 1.0
+        },
+        {
+          "claim_id": "cl_b2_013",
+          "score": 1.0
+        }
+      ]
+    },
+    {
+      "question": "瑞利散射强度和波长是什么关系",
+      "query_tokens": [
+        "关系",
+        "利散",
+        "射强",
+        "强度",
+        "散射",
+        "波长",
+        "瑞利"
+      ],
+      "above_threshold": 2,
+      "max_claims": 8,
+      "top_score": 0.8571428571428571,
+      "tied_at_top": 2,
+      "returned": [
+        "cl_b2_003",
+        "cl_b1_002",
+        "cl_b2_014",
+        "cl_b2_013",
+        "cl_b2_012",
+        "cl_b2_011",
+        "cl_b2_010",
+        "cl_b2_009"
+      ],
+      "critical_claim": "cl_b1_001",
+      "critical_score": 0.0,
+      "critical_returned": false,
+      "critical_tied": 0,
+      "critical_truncated": false,
+      "critical_support": {
+        "accepted_support_count": 3,
+        "evidence_ids": [
+          "ev_zh_0003",
+          "ev_zh_0011",
+          "ev_zh_0014"
+        ]
+      },
+      "evidence_in_context": 16,
+      "not_returned_though_scored": [],
+      "ranked_preview": [
+        {
+          "claim_id": "cl_b1_002",
+          "score": 0.857
+        },
+        {
+          "claim_id": "cl_b2_003",
+          "score": 0.857
+        }
+      ]
+    },
+    {
+      "question": "为什么海水是咸的",
+      "query_tokens": [
+        "海水"
+      ],
+      "above_threshold": 0,
+      "max_claims": 8,
+      "top_score": 0.0,
+      "tied_at_top": 0,
+      "returned": [
+        "cl_b2_014",
+        "cl_b2_013",
+        "cl_b2_012",
+        "cl_b2_011",
+        "cl_b2_010",
+        "cl_b2_009",
+        "cl_b2_008",
+        "cl_b2_007"
+      ],
+      "critical_claim": "cl_b1_001",
+      "critical_score": 0.0,
+      "critical_returned": false,
+      "critical_tied": 0,
+      "critical_truncated": false,
+      "critical_support": {
+        "accepted_support_count": 3,
+        "evidence_ids": [
+          "ev_zh_0003",
+          "ev_zh_0011",
+          "ev_zh_0014"
+        ]
+      },
+      "evidence_in_context": 16,
+      "not_returned_though_scored": [],
+      "ranked_preview": []
+    }
+  ],
+  "relations": {
+    "package_id": "kp_6472052179",
+    "relation_totals": {
+      "supports": 24,
+      "mentions": 207,
+      "refutes": 1
+    },
+    "refutes": [
+      {
+        "claim_id": "cl_b2_001",
+        "evidence_id": "ev_zh_0029",
+        "review_status": "accepted",
+        "confidence": 0.85,
+        "rationale": "材料指出瑞利理论方向正确，爱因斯坦补上密度涨落才彻底解决，并未说其物理机制错误，反而肯定其方向，与主张相反。",
+        "all_relations_of_claim": [
+          {
+            "evidence_id": "ev_zh_0025",
+            "relation": "supports",
+            "review_status": "accepted",
+            "confidence": 0.97
+          },
+          {
+            "evidence_id": "ev_zh_0014",
+            "relation": "mentions",
+            "review_status": "needs_review",
+            "confidence": 0.3
+          },
+          {
+            "evidence_id": "ev_zh_0029",
+            "relation": "refutes",
+            "review_status": "accepted",
+            "confidence": 0.85
+          },
+          {
+            "evidence_id": "ev_zh_0024",
+            "relation": "mentions",
+            "review_status": "pending",
+            "confidence": null
+          },
+          {
+            "evidence_id": "ev_zh_0027",
+            "relation": "mentions",
+            "review_status": "pending",
+            "confidence": null
+          },
+          {
+            "evidence_id": "ev_zh_0028",
+            "relation": "mentions",
+            "review_status": "pending",
+            "confidence": null
+          },
+          {
+            "evidence_id": "ev_zh_0006",
+            "relation": "mentions",
+            "review_status": "pending",
+            "confidence": null
+          },
+          {
+            "evidence_id": "ev_zh_0007",
+            "relation": "mentions",
+            "review_status": "pending",
+            "confidence": null
+          }
+        ]
+      }
+    ],
+    "credibility_missing": 27,
+    "evidence_total": 27
+  }
+}

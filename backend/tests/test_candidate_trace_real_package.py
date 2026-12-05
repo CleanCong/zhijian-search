@@ -54,4 +54,9 @@ def test_real_package_reconciles_and_separates_reasons():
     sample = trace["candidates"][0]
     assert sample["claim_id"].startswith("cl_")
     assert sample["evidence_id"].startswith("ev_")
-    assert sample["state"] in {"filtered", "not_analyzed", "no_support", "supported"}
+    assert sample["state"] in {
+        "filtered", "not_analyzed", "analyzed_not_supporting", "analyzed_supporting",
+    }
+    # 「没找到」不进候选明细，只以槽位/无候选 Claim 的形式出现
+    assert "not_found" in trace
+    assert trace["not_found"]["retrieval_empty_slots"] == 0

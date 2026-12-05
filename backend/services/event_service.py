@@ -29,9 +29,13 @@ ALLOWED_EVENTS = {
     "explanation_opened",
     "source_viewed",
     "controversy_expanded",
-    "followup_asked",
+    "followup_submitted",
     "feedback_submitted",
 }
+
+# 任务书口径是 followup_submitted；早期联调用过 followup_asked。
+# 两个都收，但写入时归一到同一个名字 —— 否则同一行为会被统计成两个事件。
+EVENT_ALIASES = {"followup_asked": "followup_submitted"}
 
 MAX_BATCH = 20
 MAX_PROPS_CHARS = 2000
@@ -57,9 +61,10 @@ def submit(events: list[dict]) -> dict:
     rejected: list[dict] = []
 
     for index, item in enumerate(events):
-        name = (item.get("event") or "").strip()
+        raw_name = (item.get("event") or "").strip()
+        name = EVENT_ALIASES.get(raw_name, raw_name)
         if name not in ALLOWED_EVENTS:
-            rejected.append({"index": index, "reason": f"未知事件「{name}」"})
+            rejected.append({"index": index, "reason": f"未知事件「{raw_name}」"})
             continue
 
         props = item.get("props") or {}

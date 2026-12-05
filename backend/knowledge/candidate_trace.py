@@ -17,12 +17,16 @@ A 要测漏召回时，需要知道**具体哪条 Evidence 被哪一环丢掉**�
     not_executed   计划内但超预算未执行 —— 这是「没去搜」，不是没找到
 
 配对层（claim × evidence）
+    not_found      「没找到」：不伪造候选记录，只体现在检索槽位 empty/failed
+                   与 claims_without_candidates 上
     filtered       「找到但被过滤」：direct_answer / 相关度低于阈值 / Top-N 截断
     not_analyzed   「找到但没分析」：Claim 未入选 12 条上限 / 关系分析预算耗尽
-    no_support     「分析后不支持」：mentions（无关）或 refutes（反向）
-    supported      「分析后支持」：supports / supplements
+    analyzed_not_supporting  「分析后不支持」：mentions（无关）或 refutes（反向）
+    analyzed_supporting      「分析后支持」：supports / supplements
+                   （任务书四态是问题视角，支持项也必须占一个状态位，否则对账永远少一块）
 
-对账：filtered + not_analyzed + no_support + supported == claims × evidences。
+对账：filtered + not_analyzed + analyzed_not_supporting + analyzed_supporting
+      == claims × evidences。
 这条等式是 A 验收时最容易发现漏记的地方，所以每次生成都算一遍放进 payload。
 
 ## 不做什么
@@ -38,12 +42,26 @@ from dataclasses import dataclass, field
 
 TRACE_VERSION = "v1"
 
+# 「没找到」是检索层的结果，不伪造候选记录（任务书 C-1 明确要求）。
+# 它不进入配对态，只以槽位计数与「无候选 Claim」的形式存在。
+STATE_NOT_FOUND = "not_found"
+
 STATE_FILTERED = "filtered"
 STATE_NOT_ANALYZED = "not_analyzed"
-STATE_NO_SUPPORT = "no_support"
-STATE_SUPPORTED = "supported"
+# 任务书口径：已分析但没有形成支持关系（含 mentions 与 refutes）
+STATE_NO_SUPPORT = "analyzed_not_supporting"
+# 任务书四态是「丢失/不支持」的问题视角，支持项不属于问题态；
+# 但为了对账必须给它一个状态位，否则四类之和永远少一块。
+STATE_SUPPORTED = "analyzed_supporting"
 
 PAIR_STATES = (STATE_FILTERED, STATE_NOT_ANALYZED, STATE_NO_SUPPORT, STATE_SUPPORTED)
+
+# 早期版本用过 no_support / supported 两个名字，读取旧轨迹时归一。
+STATE_ALIASES = {
+    "no_support": STATE_NO_SUPPORT,
+    "supported": STATE_SUPPORTED,
+    "not_found": STATE_NOT_FOUND,
+}
 
 # 检索槽位状态
 SLOT_FOUND = "found"
@@ -59,7 +77,7 @@ MAX_RECORDS = 5000
 def classify_relation(relation: str | None) -> str:
     """把分析后的关系映射到配对层状态。
 
-    refutes 归入 no_support 是**任务书口径**（「分析后不支持：无关或 refutes」），
+    refutes 归入 analyzed_not_supporting 是**任务书口径**（「分析后不支持：无关或 refutes」），
     但记录里保留原始 relation，避免读的人把「反驳」误当成「无关」。
     """
     if relation in ("supports", "supplements"):
@@ -227,6 +245,13 @@ class CandidateLedger:
                 "slots": self.retrieval_slots,
                 "counts": check["retrieval"],
             },
+            # 任务书四态里的「没找到」单独放在这里：
+            # 槽位（query×channel）与 Claim 是两种量纲，不能相加成一个数。
+            "not_found": {
+                "retrieval_empty_slots": check["retrieval"].get(SLOT_EMPTY, 0),
+                "retrieval_failed_slots": check["retrieval"].get(SLOT_FAILED, 0),
+                "claims_without_candidates": len(self.claims_without_candidates),
+            },
             "claims_without_candidates": self.claims_without_candidates,
             "notes": self.notes,
             "truncated": check["truncated"],
@@ -236,31 +261,46 @@ class CandidateLedger:
         }
 
 
+def _norm_state(value: str | None) -> str | None:
+    return STATE_ALIASES.get(value, value) if value else value
+
+
 def filter_payload(payload: dict, *, state: str | None = None,
                    claim_id: str | None = None,
                    limit: int = 200, offset: int = 0) -> dict:
-    """按状态/Claim 过滤候选明细，供查询接口使用。"""
+    """按状态/Claim 过滤候选明细，供查询接口使用。
+
+    兼容旧轨迹：早期写入的是 no_support / supported，
+    这里把查询条件和输出都归一到任务书口径。
+    """
     items = payload.get("candidates") or []
     if state:
-        items = [c for c in items if c.get("state") == state]
+        wanted = _norm_state(state)
+        items = [c for c in items if _norm_state(c.get("state")) == wanted]
     if claim_id:
         items = [c for c in items if c.get("claim_id") == claim_id]
     total = len(items)
     start = max(0, offset)
     end = start + max(1, min(1000, limit))
+
+    raw_counts = payload.get("counts") or {}
+    counts = {_norm_state(k) or k: v for k, v in raw_counts.items()}
     return {
         "version": payload.get("version"),
         "task_id": payload.get("task_id"),
         "package_id": payload.get("package_id"),
-        "counts": payload.get("counts"),
+        "counts": counts,
         "filter_reasons": payload.get("filter_reasons"),
         "defer_reasons": payload.get("defer_reasons"),
         "relation_counts": payload.get("relation_counts"),
         "retrieval": payload.get("retrieval"),
+        "not_found": payload.get("not_found"),
         "claims_without_candidates": payload.get("claims_without_candidates"),
-        "reconciled": payload.get("counts", {}).get("reconciled"),
+        "reconciled": counts.get("reconciled"),
         "matched": total,
         "offset": start,
         "limit": end - start,
-        "candidates": items[start:end],
+        "candidates": [
+            {**c, "state": _norm_state(c.get("state"))} for c in items[start:end]
+        ],
     }

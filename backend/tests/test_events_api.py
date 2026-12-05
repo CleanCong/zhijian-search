@@ -147,3 +147,41 @@ def test_payload_without_package_id_falls_back_to_column(client):
     candidate_repo.save("task_old", "kp_old", payload)
     body = client.get(f"{P}/generations/task_old/candidates").json()
     assert body["data"]["package_id"] == "kp_old"
+
+
+def test_followup_event_alias_is_normalized(client):
+    """任务书用 followup_submitted；早期联调写过 followup_asked，必须归一而不是并存。"""
+    body = client.post(f"{P}/events", json={"events": [
+        {"event": "followup_submitted", "session_id": "s-6"},
+        {"event": "followup_asked", "session_id": "s-6"},
+    ]}).json()
+    assert body["data"]["accepted"] == 2
+
+    summary = client.get(f"{P}/events/summary", params={"days": 7, "limit": 5}).json()["data"]
+    assert summary["by_event"]["followup_submitted"] >= 2
+    assert "followup_asked" not in summary["by_event"]
+
+
+def test_candidates_accepts_legacy_state_names(client):
+    """旧轨迹里是 no_support，按任务书口径 analyzed_not_supporting 也能查到。"""
+    payload = {
+        "version": "v1",
+        "task_id": "task_legacy",
+        "package_id": "kp_legacy",
+        "counts": {"filtered": 0, "not_analyzed": 0, "no_support": 1,
+                   "supported": 0, "pairs_total": 1, "reconciled": True},
+        "not_found": {"retrieval_empty_slots": 1, "retrieval_failed_slots": 0,
+                      "claims_without_candidates": 0},
+        "candidates": [
+            {"claim_id": "cl1", "evidence_id": "ev1", "state": "no_support",
+             "stage": "relation_analysis", "relation": "mentions"},
+        ],
+    }
+    candidate_repo.save("task_legacy", "kp_legacy", payload)
+
+    body = client.get(f"{P}/generations/task_legacy/candidates",
+                      params={"state": "analyzed_not_supporting"}).json()
+    assert body["data"]["matched"] == 1
+    assert body["data"]["candidates"][0]["state"] == "analyzed_not_supporting"
+    assert body["data"]["counts"]["analyzed_not_supporting"] == 1
+    assert body["data"]["not_found"]["retrieval_empty_slots"] == 1

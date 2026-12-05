@@ -32,3 +32,6 @@ backend/tests/*.db
 
 # TTS 音色 PoC 的试听样本（体积大，可本地重新生成）
 data/tts-poc/
+
+# 部署临时件（含真实邀请码/证书，绝不提交）
+.tmp-deploy/

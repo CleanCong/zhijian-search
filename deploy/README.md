@@ -1,6 +1,6 @@
 # 部署说明
 
-> 更新 2026-12-02　｜　对应代码：阶段二 M1
+> 更新 2026-12-05　｜　对应状态：最终交付归档 + H4（自签 HTTPS / 邀请码访问控制）
 > 依据：`deploy/zhijian.service` · `deploy/zhijian.env.example` · `scripts/run_prod.sh`
 > **不要照 `archive/旧部署记录/部署清单.md` 操作**——那是旧方案的，里面的接口和脚本都已失效。
 
@@ -131,22 +131,53 @@ sudo systemctl enable --now zhijian
 sudo systemctl status zhijian
 ```
 
-### 5. 配 nginx
+### 5. 配 nginx（自签 HTTPS + 邀请码）
 
-参考 `deploy/nginx.conf`，关键三条：
+当前线上是「自签证书 + 邀请码」的受控内测方案，配置以 `deploy/nginx.conf` 为准
+（文件头有完整的证书生成与安装命令）。
 
-```nginx
-location /api/ {
-    proxy_pass http://127.0.0.1:8000;
-    proxy_read_timeout 120s;      # 真实模式一次任务约 20 秒，别用默认 60s
-}
+```bash
+# 1) 自签证书（SAN 必须带公网 IP，否则浏览器报证书名不匹配）
+sudo mkdir -p /etc/nginx/ssl
+sudo openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+  -keyout /etc/nginx/ssl/zhijian.key -out /etc/nginx/ssl/zhijian.crt \
+  -subj "/C=CN/O=Vibe Science/CN=<公网IP>" \
+  -addext "subjectAltName=IP:<公网IP>,IP:127.0.0.1,DNS:localhost"
 
-location /app/ {
-    proxy_pass http://127.0.0.1:8000;
-}
+# 2) 站点配置（把占位符换成真实邀请码，文件不要进 git）
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/zhijian
+sudo sed -i 's/__INVITE_CODE__/<真实邀请码>/g' /etc/nginx/sites-available/zhijian
+sudo chmod 600 /etc/nginx/sites-available/zhijian
+sudo ln -sf /etc/nginx/sites-available/zhijian /etc/nginx/sites-enabled/zhijian
+sudo rm -f /etc/nginx/sites-enabled/default
+
+# 3) 校验并重载
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-`proxy_read_timeout` 必须调大——**默认为 60s，长任务会被网关掐断**。
+两处容易踩的坑：
+
+- `proxy_read_timeout` 必须调到 120s——默认 60s，真实模式一次任务约 20 秒，长任务会被掐断
+- 证书 SAN 不写 IP，用 IP 访问一定报错，和浏览器设置无关
+
+**回退入口**：uvicorn 仍监听 `0.0.0.0:8000`，nginx 只做 443 前置。
+nginx 出问题时直接访问 `http://<IP>:8000` 即可，功能与数据不依赖 nginx。
+注意 8000 入口**不受邀请码保护**，仅作为内测期回退手段。
+
+### 6. nginx 改造的验证
+
+```bash
+curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1/api/v1/health          # 401
+curl -k -o /dev/null -w '%{http_code}\n' \
+  "https://127.0.0.1/api/v1/health?invite=<邀请码>"                                # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/health       # 200（回退）
+```
+
+浏览器级复验（需本机 Chrome/Edge 开 CDP）：
+
+```bash
+node frontend/scripts/verify-https.mjs <邀请码> <公网IP>
+```
 
 ---
 
@@ -173,10 +204,10 @@ location /app/ {
 
 | 项 | 现状 | 影响 |
 |---|---|---|
-| **无认证** | 所有接口裸奔 | 公网部署前必须加，否则任何人可调 |
+| **仅邀请码访问控制** | 443 入口需邀请码；8000 回退入口不受控 | 单一共享口令，无法按人撤销；8000 只在回退时短时使用 |
+| **HTTPS 为自签** | 443 已启用自签证书（TLSv1.3） | 浏览器会告警；无公共信任链，不是生产级 HTTPS |
 | **SQLite 单写** | 并发写会排队（timeout 10s） | 单人演示无影响，多用户会卡 |
 | **知乎 CLI 依赖** | 必须装在对路径，且凭据在 keychain | 无头服务器要单独解决 |
-| **TTS 未接入** | `parse_response` 等注入 | M2 才有真实音频 |
 | **无监控** | 只有 systemd 的 `Restart=always` | 崩了会重启，但没人知道 |
 
 ---

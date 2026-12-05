@@ -28,15 +28,19 @@ C-2  可靠性               只做检查与修边界，不重写架构
 
 ## 二、当前事实（起点，不是推测）
 
+> 本节的「监听 / 已知缺口」为规划时快照。2026-12-05 H4 之后：nginx 已启用并前置 443
+> （自签证书 + 邀请码），8000 保留为回退；生产级 TLS、按人认证仍未具备。
+> 最新口径以 `最终交付归档.md` 第六、十三节为准。
+
 ```
 部署     阿里云 ECS cn-hongkong · i-j6c4mhk3f86dpc4x4i98 · 47.238.165.6
          入口走 Workbench CLI 私网隧道，无公网 SSH
 进程     zhijian.service · 用户 zhijian · /opt/zhijian-search
-监听     uvicorn 0.0.0.0:8000；nginx inactive（无 TLS、无反代）
+监听     uvicorn 0.0.0.0:8000；nginx inactive（无 TLS、无反代）    ← 规划时状态，已被 H4 取代
 配置     /etc/zhijian.env（600）· PIPELINE_MODE=real · TTS_ENABLED=1 · DIALOGUE_ENABLED=1
 并发     APP_WORKERS=1；知乎 CLI 串行锁仅进程内有效
 数据     SQLite backend/_data/app.db；音频 data/audio；重启后可读（已验证）
-已知缺口 接口无认证 · 无 TLS · 无监控告警 · 候选截断无记录
+已知缺口 接口无认证 · 无 TLS · 无监控告警 · 候选截断无记录        ← 无 TLS / 无认证已被 H4 部分覆盖
 ```
 
 ---

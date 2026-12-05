@@ -96,6 +96,45 @@ def test_no_package_match_returns_empty_context():
     assert ctx.controversies == []
 
 
+def test_stopword_only_and_single_character_questions_return_empty_context():
+    package = build_package()
+
+    for question in ("为什么可以如何什么", "月"):
+        ctx = retrieve_for_question(package, question)
+
+        assert ctx.claims == []
+        assert ctx.evidence == []
+        assert ctx.controversies == []
+
+
+def test_retrieval_requires_minimum_overlap_and_score():
+    evidence = Evidence(
+        evidence_id="ev_threshold",
+        source_type="web",
+        content="甲乙 丁戊 己庚",
+        content_type="web_snippet",
+    )
+    package = KnowledgePackage(
+        package_id="kp_threshold",
+        query="",
+        claims=[Claim(claim_id="cl_threshold", claim_text="阈值测试主张")],
+        evidence=[evidence],
+        claim_evidences=[
+            ClaimEvidence(
+                claim_id="cl_threshold",
+                evidence_id="ev_threshold",
+                relation="supports",
+            )
+        ],
+    )
+
+    below_threshold = retrieve_for_question(package, "甲乙丙丁戊己庚辛")
+    at_threshold = retrieve_for_question(package, "甲乙丙丁戊己庚")
+
+    assert below_threshold.evidence == []
+    assert at_threshold.evidence == [evidence]
+
+
 def test_api_retriever_delegates_to_package_only_search():
     pkg = build_package()
     ctx = PackageQuestionRetriever().retrieve(pkg, "机翼升力压力差")

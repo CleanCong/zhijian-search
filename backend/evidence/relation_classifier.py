@@ -26,7 +26,7 @@ from typing import Any
 from models import Claim, Evidence
 
 # Prompt 版本。改 RELATION_PROMPT 时必须递增。
-MATCH_PROMPT_VERSION = "v1"
+MATCH_PROMPT_VERSION = "v2"
 
 BATCH_SIZE = 12
 MAX_EVIDENCE_CHARS = 700       # 单条证据送进去的正文上限，够判断又不爆 token
@@ -38,6 +38,12 @@ RELATION_PROMPT = """你要判断每对「主张-材料」之间的关系。
 - refutes      材料明确给出了反对该主张的理由、反例或相反结论
 - supplements  材料提供了背景、机制、适用条件，但没有直接证明该主张
 - mentions     材料只提到相关概念，没有论证
+
+supports 按语义判断，不要求材料复用主张的术语：材料明确陈述或逻辑等价地表达了
+主张，即使它用的是解释、改写或同义表述，也应判 supports。supplements 只用于材料
+增加了主张没有表达的背景、条件或细节，且材料本身不足以直接确认或否定该主张。
+例如主张「散射前后光子频率几乎不变」，材料说「散射光频率与入射光相同」，
+这是逻辑等价的直接支持，应判 supports，而不是 supplements。
 
 两个最常见的误判，务必避免：
 

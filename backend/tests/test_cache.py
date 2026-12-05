@@ -147,7 +147,7 @@ def test_version_change_causes_miss_not_just_key_diff():
 
     original = cache_service.MATCH_PROMPT_VERSION
     try:
-        cache_service.MATCH_PROMPT_VERSION = "v2"
+        cache_service.MATCH_PROMPT_VERSION = "cache-test-new-version"
         hit = lookup_package("版本测试")
         assert hit.hit is False, "切了版本却还能命中旧缓存"
     finally:

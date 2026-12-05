@@ -12,7 +12,17 @@ _WORD = re.compile(r"[a-z0-9]{2,}")
 _STOP = {
     "的是", "可以", "什么", "怎么", "如何", "为什么", "為什", "以及", "一个",
     "这个", "那个", "我们", "没有", "是否", "有关", "相关", "请问", "能否",
+    "因为", "所以", "而且", "但是", "或者", "如果", "怎样", "为何", "这种",
+    "这些", "那些", "自己", "他们", "它们", "已经", "进行", "目前", "通过",
 }
+_STOP_CHARS = {
+    "的", "了", "和", "是", "在", "与", "及", "或", "而", "也", "都", "有", "把", "被", "时",
+}
+_STOP_PATTERN = re.compile(
+    "|".join(re.escape(item) for item in sorted(_STOP | _STOP_CHARS, key=len, reverse=True))
+)
+_MIN_TOKEN_OVERLAP = 3
+_MIN_SCORE = 0.5
 _MAX_CLAIMS = 8
 _MAX_EVIDENCE = 16
 
@@ -21,13 +31,12 @@ def _tokens(text: str) -> set[str]:
     tokens: set[str] = set()
     normalized = (text or "").lower()
     for segment in _CJK.findall(normalized):
-        if len(segment) == 1:
-            tokens.add(segment)
-        else:
-            tokens.update(
-                gram for gram in (segment[i:i + 2] for i in range(len(segment) - 1))
-                if gram not in _STOP
-            )
+        for part in _STOP_PATTERN.split(segment):
+            if len(part) >= 2:
+                tokens.update(
+                    gram for gram in (part[i:i + 2] for i in range(len(part) - 1))
+                    if gram not in _STOP
+                )
     tokens.update(_WORD.findall(normalized))
     return tokens
 
@@ -42,7 +51,10 @@ def _score(query: str, text: str, query_tokens: set[str]) -> float:
     normalized_query = re.sub(r"\s+", "", query).lower()
     normalized_text = re.sub(r"\s+", "", text).lower()
     phrase_bonus = 2.0 if len(normalized_query) >= 2 and normalized_query in normalized_text else 0.0
-    return overlap / len(query_tokens) + phrase_bonus
+    score = overlap / len(query_tokens) + phrase_bonus
+    if overlap < min(_MIN_TOKEN_OVERLAP, len(query_tokens)) or score < _MIN_SCORE:
+        return 0.0
+    return score
 
 
 def retrieve_for_question(package: KnowledgePackage, question: str) -> RetrievedContext:

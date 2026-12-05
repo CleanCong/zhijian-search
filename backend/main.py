@@ -47,7 +47,7 @@ from api.errors import (
     unhandled_exception_handler,
     validation_exception_handler,
 )
-from api.routes import discovery, generation, health, knowledge
+from api.routes import discovery, events, generation, health, knowledge
 
 # 建库建表（幂等）。WAL 模式，重启数据不丢。
 init_db()
@@ -112,6 +112,7 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(generation.router, prefix=API_PREFIX)
 app.include_router(knowledge.router, prefix=API_PREFIX)
 app.include_router(discovery.router, prefix=API_PREFIX)
+app.include_router(events.router, prefix=API_PREFIX)
 
 
 @app.get("/")

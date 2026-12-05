@@ -181,22 +181,72 @@ def _decide_status(relation: str, confidence: float) -> tuple[str, str | None]:
     return "needs_review", "mentions"
 
 
+def _flush_candidate_ledger(
+    ledger,
+    all_candidates: list[Candidate],
+    analyzed_keys: set[tuple[str, str]],
+    seen_keys: set[tuple[str, str]],
+    relations: list[ClaimEvidence],
+    report: MatchReport,
+) -> None:
+    """把「哪些候选真的被判了、哪些没轮到」回填给追踪器。
+
+    不能靠 relations 反推：被预算跳过的候选也会写成
+    mentions/pending 的 ClaimEvidence（见本函数调用方的两处补齐逻辑），
+    光看 relations 会把「没分析」误记成「分析后无关」。
+    所以判定只认两个集合：真正送进分析的 analyzed_keys、模型有效返回的 seen_keys。
+    """
+    if ledger is None:
+        return
+    rel_by_key = {(r.claim_id, r.evidence_id): r for r in relations}
+    deferred_claims = set(report.not_selected_claim_ids)
+
+    for cand in all_candidates:
+        key = (cand.claim_id, cand.evidence_id)
+        if key in seen_keys and key in rel_by_key:
+            rel = rel_by_key[key]
+            ledger.record_analyzed(
+                cand.claim_id, cand.evidence_id,
+                relation=rel.relation,
+                review_status=rel.review_status,
+                score=cand.score,
+            )
+        elif key in analyzed_keys:
+            # 送进去了但模型没给出可用的判断
+            ledger.record_not_analyzed(
+                cand.claim_id, cand.evidence_id,
+                reason="llm_missing", score=cand.score,
+            )
+        else:
+            reason = "claim_cap" if cand.claim_id in deferred_claims else "budget"
+            ledger.record_not_analyzed(
+                cand.claim_id, cand.evidence_id,
+                reason=reason, score=cand.score,
+            )
+
+
 def match_evidence(
     claims: list[Claim],
     evidences: list[Evidence],
     top_n: int = 8,
     max_pairs: int = MAX_PAIRS,
     allow_llm: bool = True,
+    ledger=None,
 ) -> tuple[list[ClaimEvidence], MatchReport]:
     """为一组 Claim 建立与 Evidence 的关系。
 
     Args:
         allow_llm: False 时只做候选召回，全部关系留 pending，
                    用于离线测试与故障降级。
+        ledger: 可选的候选追踪记录器，记录每条候选是分析了、被预算跳过，
+                还是模型没返回。不传时行为与之前一致。
     """
     report = MatchReport(claim_count=len(claims), evidence_count=len(evidences))
 
-    candidates = retrieve_candidates(claims, evidences, top_n=top_n)
+    candidates = retrieve_candidates(claims, evidences, top_n=top_n, ledger=ledger)
+    # 候选全集的快照。下面会把 candidates 覆盖成「实际进入分析的子集」，
+    # 回填追踪时需要知道原本有哪些候选被丢了。
+    all_candidates = list(candidates)
     report.candidate_count = len(candidates)
     report.candidate_pairs_total = len(candidates)
     effective_max_pairs = min(MAX_PAIRS, max(0, max_pairs))
@@ -479,6 +529,8 @@ def match_evidence(
             if c.claim_id not in report.not_selected_claim_ids:
                 report.claims_without_analysis.append(c.claim_id)
         report.pending = len(relations)
+        # 未启用模型：一条都没真判，全部记「未分析」
+        _flush_candidate_ledger(ledger, all_candidates, set(), set(), relations, report)
         return relations, report
 
     pairs = [(by_claim[c.claim_id], by_evidence[c.evidence_id])
@@ -601,4 +653,6 @@ def match_evidence(
         else:
             report.pending += 1
 
+    analyzed_keys = {(pair[0].claim_id, pair[1].evidence_id) for pair in pairs}
+    _flush_candidate_ledger(ledger, all_candidates, analyzed_keys, seen, relations, report)
     return relations, report

@@ -145,6 +145,35 @@ def get_trace(trace_id: str, request: Request):
     return ok(trace_repo.summary(record_id), _rid(request))
 
 
+@router.get("/generations/{trace_id}/candidates")
+def get_candidates(trace_id: str, request: Request,
+                   state: str | None = None, claim_id: str | None = None,
+                   limit: int = 200, offset: int = 0):
+    """候选级轨迹：每条候选在哪一环被丢、为什么。
+
+    与 /trace 的区别：/trace 给的是「候选 80 对、分析 36 对」这类汇总，
+    这里给到具体每一条 Evidence 的去向。A 测漏召回必须看这个 ——
+    只有汇总数字时，只能判断「已召回的里哪些相关」，测不出「该召回却没召回」。
+
+    也接受 package_id：一个包可能被多个任务复用，按包查最近一次的轨迹。
+    """
+    from knowledge.candidate_trace import filter_payload
+    from storage.repositories import candidate_repo
+
+    payload = candidate_repo.get(trace_id) or candidate_repo.get_by_package(trace_id)
+    if payload is None:
+        raise ApiException(
+            TASK_NOT_READY,
+            "该任务没有候选轨迹（mock 模式、缓存命中或追踪写入失败）",
+            detail={"trace_id": trace_id},
+        )
+    return ok(
+        filter_payload(payload, state=state, claim_id=claim_id,
+                       limit=limit, offset=offset),
+        _rid(request),
+    )
+
+
 @router.delete("/generations/{task_id}", response_model=CancelResponse)
 def cancel_generation(task_id: str, request: Request) -> CancelResponse:
     task = task_service.cancel(task_id)

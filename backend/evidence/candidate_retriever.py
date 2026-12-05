@@ -127,12 +127,15 @@ def retrieve_candidates(
     evidences: list[Evidence],
     top_n: int = 8,
     min_score: float = 0.12,
+    ledger=None,
 ) -> list[Candidate]:
     """为每个 Claim 选 Top-N 条候选证据。
 
     Args:
         top_n: 每个 Claim 保留的候选数。工程起始值，不是最优值。
                后续要用真实样本测召回率，重点看反驳证据有没有被筛掉。
+        ledger: 可选的候选追踪记录器。传了才会记录「在哪一环被丢」，
+                不传时行为与之前完全一致。
     """
     out: list[Candidate] = []
     for claim in claims:
@@ -142,10 +145,21 @@ def retrieve_candidates(
         for ev in evidences:
             if ev.content_type == "direct_answer":
                 # AI 生成的综合答案不参与独立证据判断，直接排除出候选
+                if ledger is not None:
+                    ledger.record_filtered(
+                        claim.claim_id, ev.evidence_id,
+                        stage="retrieval_filter", reason="direct_answer",
+                    )
                 continue
             s, reasons = score_pair(claim, ev, claim_tokens)
             if s >= min_score:
                 scored.append((s, reasons, ev))
+            elif ledger is not None:
+                # 低于阈值是「找到但被判不相关」，必须与「没找到」分开记
+                ledger.record_filtered(
+                    claim.claim_id, ev.evidence_id,
+                    stage="relevance_filter", reason="below_threshold", score=s,
+                )
 
         scored.sort(key=lambda x: x[0], reverse=True)
 
@@ -154,7 +168,12 @@ def retrieve_candidates(
         seen_keys: set[str] = set()
         for s, reasons, ev in scored:
             if len(picked) >= top_n:
-                break
+                if ledger is not None:
+                    ledger.record_filtered(
+                        claim.claim_id, ev.evidence_id,
+                        stage="top_n_cut", reason="top_n", score=s,
+                    )
+                continue
             key = ev.independence_key
             adjusted = s
             if key in seen_keys:
@@ -163,8 +182,13 @@ def retrieve_candidates(
             seen_keys.add(key)
             picked.append(Candidate(claim_id=claim.claim_id, evidence_id=ev.evidence_id,
                                     score=adjusted, reasons=reasons))
+            if ledger is not None:
+                ledger.record_pooled(claim.claim_id, ev.evidence_id, score=adjusted)
 
         picked.sort(key=lambda c: c.score, reverse=True)
         out.extend(picked)
+
+        if not picked and ledger is not None:
+            ledger.claims_without_candidates.append(claim.claim_id)
 
     return out

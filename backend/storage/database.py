@@ -103,6 +103,30 @@ CREATE TABLE IF NOT EXISTS cache_entries (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cache_kind ON cache_entries(kind);
+
+-- 候选级轨迹：一个任务一行，payload 是该任务全部候选的 JSON。
+-- 独立于 KnowledgePackage，不动 Schema v1.0。
+CREATE TABLE IF NOT EXISTS candidate_traces (
+    task_id    TEXT PRIMARY KEY,
+    package_id TEXT,
+    payload    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- 内测埋点：最小事件表，不接第三方分析平台。
+CREATE TABLE IF NOT EXISTS usage_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_name  TEXT NOT NULL,
+    session_id  TEXT,
+    task_id     TEXT,
+    package_id  TEXT,
+    payload     TEXT,
+    client_ts   TEXT,
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_name_time ON usage_events(event_name, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_task ON usage_events(task_id);
 """
 
 
@@ -174,6 +198,7 @@ def reset_db(path: Path | None = None) -> None:
     # 文件不存在时 init_db 会建库建表；存在时也能幂等地补齐缺失的表
     init_db(db)
     with sqlite3.connect(db) as conn:
-        for table in ("tasks", "knowledge_packages", "scripts", "trace_events", "cache_entries"):
+        for table in ("tasks", "knowledge_packages", "scripts", "trace_events",
+                      "cache_entries", "candidate_traces", "usage_events"):
             conn.execute(f"DELETE FROM {table}")
         conn.commit()

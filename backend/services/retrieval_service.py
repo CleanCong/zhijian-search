@@ -46,6 +46,9 @@ class RetrievalReport:
     deduped: int = 0          # 去重后条数
     merged: int = 0           # 被合并的重复来源数
     per_channel: dict[str, int] = field(default_factory=dict)
+    # 每个 (query, channel) 槽位的执行结果。候选追踪要靠它区分
+    # 「搜了但空」「渠道失败」「超预算没搜」——三者在汇总数字里长得一样。
+    per_task: list[dict] = field(default_factory=list)
     budget_truncated: bool = False
     # 真错误：渠道失败、全部失败 —— 会让用户拿不全结果
     errors: list[str] = field(default_factory=list)
@@ -61,6 +64,7 @@ class RetrievalReport:
             "deduped": self.deduped,
             "merged": self.merged,
             "per_channel": self.per_channel,
+            "per_task": self.per_task,
             "budget_truncated": self.budget_truncated,
             "errors": self.errors,
             "notes": self.notes,
@@ -71,11 +75,14 @@ def retrieve_by_plan(
     plan_obj,
     per_query: int = DEFAULT_PER_QUERY,
     max_calls: int = MAX_CALLS,
+    ledger=None,
 ) -> tuple[list[Evidence], RetrievalReport]:
     """按 Query Planner 的计划检索。
 
     Planner 的每个 SubQuery 带 target_sources，告诉我们这个子问题该搜哪里。
     比"每个查询都搜所有渠道"省额度，也更准。
+
+    ledger: 可选的候选追踪记录器。传了才记槽位，不传行为不变。
     """
     SOURCE_TO_CHANNEL = {"zhihu": "zhihu", "web": "global", "global": "global"}
 
@@ -86,7 +93,7 @@ def retrieve_by_plan(
             if ch and (sq.query, ch) not in tasks:
                 tasks.append((sq.query, ch))
 
-    return _run_tasks(tasks, per_query=per_query, max_calls=max_calls)
+    return _run_tasks(tasks, per_query=per_query, max_calls=max_calls, ledger=ledger)
 
 
 def retrieve_multi(
@@ -95,6 +102,7 @@ def retrieve_multi(
     channels: tuple[str, ...] = ("zhihu",),
     per_query: int = DEFAULT_PER_QUERY,
     max_calls: int = MAX_CALLS,
+    ledger=None,
 ) -> tuple[list[Evidence], RetrievalReport]:
     """多查询多渠道检索。
 
@@ -119,13 +127,14 @@ def retrieve_multi(
 
     queries = [query] + [q for q in (sub_queries or []) if q and q.strip() != query.strip()]
     tasks_all = [(q, ch) for q in queries for ch in channels]
-    return _run_tasks(tasks_all, per_query=per_query, max_calls=max_calls)
+    return _run_tasks(tasks_all, per_query=per_query, max_calls=max_calls, ledger=ledger)
 
 
 def _run_tasks(
     tasks_all: list[tuple[str, str]],
     per_query: int = DEFAULT_PER_QUERY,
     max_calls: int = MAX_CALLS,
+    ledger=None,
 ) -> tuple[list[Evidence], RetrievalReport]:
     """执行 (查询, 渠道) 任务列表，带预算截断。"""
     report = RetrievalReport()
@@ -140,6 +149,13 @@ def _run_tasks(
             f"检索计划 {planned} 次超过上限 {max_calls} 次，"
             f"按预算执行前 {len(tasks)} 次（未执行的属计划内取舍，非失败）"
         )
+        for q, ch in tasks_all[max_calls:]:
+            report.per_task.append({
+                "query": q, "channel": ch, "count": 0,
+                "error": None, "executed": False,
+            })
+            if ledger is not None:
+                ledger.record_slot_not_executed(q, ch)
     else:
         tasks = tasks_all
 
@@ -153,13 +169,31 @@ def _run_tasks(
             report.calls += 1
             report.raw_total += len(items)
             report.per_channel[ch] = report.per_channel.get(ch, 0) + len(items)
+            report.per_task.append({
+                "query": q, "channel": ch, "count": len(items),
+                "error": None, "executed": True,
+            })
+            if ledger is not None:
+                ledger.record_slot(q, ch, len(items))
             all_items.extend(items)
         except ZhihuError as exc:
             report.calls += 1
             report.errors.append(f"{ch}「{q[:16]}」失败：{str(exc)[:60]}")
+            report.per_task.append({
+                "query": q, "channel": ch, "count": 0,
+                "error": str(exc)[:80], "executed": True,
+            })
+            if ledger is not None:
+                ledger.record_slot(q, ch, 0, error=str(exc))
         except Exception as exc:                       # noqa: BLE001
             report.calls += 1
             report.errors.append(f"{ch}「{q[:16]}」异常：{type(exc).__name__}")
+            report.per_task.append({
+                "query": q, "channel": ch, "count": 0,
+                "error": type(exc).__name__, "executed": True,
+            })
+            if ledger is not None:
+                ledger.record_slot(q, ch, 0, error=type(exc).__name__)
 
     if not all_items:
         return [], report

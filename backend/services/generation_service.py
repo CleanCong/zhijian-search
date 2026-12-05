@@ -64,26 +64,27 @@ def _sleep(task_id: str, stage: str) -> bool:
     return True
 
 
-def retrieve_evidences(query: str, allow_llm: bool = True):
+def retrieve_evidences(query: str, allow_llm: bool = True, ledger=None):
     """真实检索：Query Planner → 多查询多渠道 → 标准化成 Evidence。
 
     Planner 会给每个子问题标 target_sources（该搜知乎还是全网），
     比「所有问题都搜所有渠道」省额度也更准。
 
     Planner 失败时退化为单查询双渠道，不让整条链路挂掉。
+    ledger: 可选候选追踪记录器，用来区分「搜了但空」「渠道失败」「超预算没搜」。
     """
     from retrieval.query_planner import plan as build_plan
     from services.retrieval_service import retrieve_by_plan, retrieve_multi
 
     plan_obj, err = build_plan(query, allow_llm=allow_llm)
     if plan_obj is None or not getattr(plan_obj, "sub_queries", None):
-        evidences, report = retrieve_multi(query, channels=("zhihu", "global"))
+        evidences, report = retrieve_multi(query, channels=("zhihu", "global"), ledger=ledger)
         if err:
             # planner 完全失败 + 退回单查询，这是真降级
             report.errors.append(f"planner 不可用，退回单查询检索：{err[:60]}")
         return evidences, report
 
-    evidences, report = retrieve_by_plan(plan_obj)
+    evidences, report = retrieve_by_plan(plan_obj, ledger=ledger)
     if err:
         # planner 的 LLM 失败但规则兜底成功 —— 计划可用，只是质量可能下降。
         # 这进 notes 不进 errors：用户拿到的仍是完整的包，
@@ -105,6 +106,7 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
     pkg = None
     build_report = None     # 构建报告，building 阶段要用它的预算字段
     stage_detail: dict = {} # 当前阶段要写进 Trace 的信息
+    ledger = None           # 候选级轨迹，仅真实模式创建
     try:
         for stage in ["retrieving", "extracting", "building_knowledge",
                       "generating_script", "generating_audio"]:
@@ -150,7 +152,10 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                 elif mode == "mock":
                     pass          # mock 模式不检索，包在 building_knowledge 阶段生成
                 else:
-                    evidences, ret_report = retrieve_evidences(query)
+                    from knowledge.candidate_trace import CandidateLedger
+
+                    ledger = CandidateLedger(task_id=task_id)
+                    evidences, ret_report = retrieve_evidences(query, ledger=ledger)
                     stage_detail = {
                         "evidence_count": len(evidences),
                         "raw": ret_report.raw_total,
@@ -190,7 +195,9 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                     pkg = cached_pkg
                 elif mode == "real":
                     from knowledge import build_knowledge_package
-                    pkg, build_report = build_knowledge_package(evidences, query, depth)
+                    pkg, build_report = build_knowledge_package(
+                        evidences, query, depth, ledger=ledger
+                    )
                     # 知识包的质量提示进 notes —— 「N 条关系未采纳」是正常复核结果
                     # 只取前 6 条 —— 逐条明细会挤掉检索摘要和 planner 说明，
                     # 那些才是任务级的关键信息
@@ -249,6 +256,27 @@ def run_generation(task_id: str, query: str, depth: str, mode: str | None = None
                     # 写缓存对所有模式生效 —— 之前只在 real 模式写，
                     # 导致 mock 模式下缓存永远不命中，两套行为不一致。
                     store_package(query, pkg.package_id)
+
+                    # 候选级轨迹落库：A 归因漏召回的唯一数据来源。
+                    # 写失败不能让任务失败 —— 它是观测设施，不是业务产物，
+                    # 但要留一条 warning，避免「以为记了其实没记」。
+                    if ledger is not None:
+                        try:
+                            from storage.repositories import candidate_repo
+
+                            # payload 里也要带 package_id：按包查轨迹时前端拿到的
+                            # 是 payload，不是表字段。之前漏设，接口返回 package_id=null。
+                            ledger.package_id = pkg.package_id
+                            candidate_repo.save(
+                                task_id,
+                                pkg.package_id,
+                                ledger.to_payload(len(pkg.claims), len(pkg.evidence)),
+                            )
+                            stage_detail["candidates_traced"] = len(pkg.claims) * len(pkg.evidence)
+                        except Exception as exc:            # noqa: BLE001
+                            task_service.add_warning(
+                                task_id, f"候选轨迹未写入：{type(exc).__name__}"
+                            )
                 task_service.set_fields(task_id, package_id=pkg.package_id)
             if stage == "generating_script":
                 pkg_id = task_service.get(task_id).package_id

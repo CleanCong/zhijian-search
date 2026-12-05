@@ -177,6 +177,7 @@ def build_knowledge_package(
     evidences: list[Evidence],
     query: str,
     depth: str = "beginner",
+    ledger=None,
 ) -> tuple[KnowledgePackage, BuildReport]:
     """从材料构建完整知识包。
 
@@ -184,6 +185,8 @@ def build_knowledge_package(
         evidences: 标准化后的 Evidence 列表（content_type 必须是真实形态）
         query: 用户问题，用于抽取时提供上下文
         depth: 初始深度，切深度时走 Depth Adapter 而不是重建包
+        ledger: 可选的候选追踪记录器，透传给关系匹配阶段。
+                不传时行为与之前一致。
 
     Returns:
         (已 finalize 的包, 构建报告)
@@ -207,6 +210,12 @@ def build_knowledge_package(
         report.warnings.append(
             f"{extract_rep.dropped_materials} 条材料因抽取预算未处理"
         )
+        if ledger is not None and extract_rep.dropped_materials:
+            # 材料层的「没分析」：这些 Evidence 连 Claim 抽取都没轮到，
+            # 与关系层的预算耗尽不是一回事，单独记一条。
+            ledger.notes.append(
+                f"{extract_rep.dropped_materials} 条材料因抽取预算未分析"
+            )
     if not claims:
         raise ValueError("没有抽取到任何 Claim，检查材料质量或 LLM 配置")
 
@@ -216,7 +225,7 @@ def build_knowledge_package(
     report.merge_groups = merge_rep.merged_groups
 
     # ③ 关系匹配
-    relations, match_rep = match_evidence(merged, evidences)
+    relations, match_rep = match_evidence(merged, evidences, ledger=ledger)
     report.relations = len(relations)
     report.relations_accepted = match_rep.accepted
     report.relations_pending = match_rep.pending

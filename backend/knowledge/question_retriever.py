@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from models import KnowledgePackage
+from models import Claim, KnowledgePackage
 from services.question_grounding import RetrievedContext
 
 _CJK = re.compile(r"[\u4e00-\u9fff]+")
@@ -57,6 +57,41 @@ def _score(query: str, text: str, query_tokens: set[str]) -> float:
     return score
 
 
+def _rank_claims(
+    claims: list[Claim],
+    scores: dict[str, float],
+    claims_with_valid_support: set[str],
+    query_token_count: int,
+) -> list[Claim]:
+    ranked = sorted(
+        claims,
+        key=lambda claim: (-scores[claim.claim_id], claim.claim_id),
+    )
+    token_score = 1 / query_token_count
+    result: list[Claim] = []
+    offset = 0
+
+    while offset < len(ranked):
+        highest_score = scores[ranked[offset].claim_id]
+        end = offset + 1
+        while (
+            end < len(ranked)
+            and highest_score - scores[ranked[end].claim_id] <= token_score
+        ):
+            end += 1
+
+        group = ranked[offset:end]
+        group.sort(key=lambda claim: (
+            claim.claim_id not in claims_with_valid_support,
+            -scores[claim.claim_id],
+            claim.claim_id,
+        ))
+        result.extend(group)
+        offset = end
+
+    return result
+
+
 def retrieve_for_question(package: KnowledgePackage, question: str) -> RetrievedContext:
     """Return relevant claims and their in-package evidence and controversies.
 
@@ -83,9 +118,25 @@ def retrieve_for_question(package: KnowledgePackage, question: str) -> Retrieved
         )
         for item in package.evidence
     }
+    claim_relevance_scores = dict(claim_scores)
+    has_direct_claim_match = any(score > 0 for score in claim_scores.values())
+    if not has_direct_claim_match and len(query_tokens) >= _MIN_TOKEN_OVERLAP:
+        for relation in package.claim_evidences:
+            if relation.claim_id in claims_by_id and relation.evidence_id in evidence_by_id:
+                claim_relevance_scores[relation.claim_id] = max(
+                    claim_relevance_scores[relation.claim_id],
+                    evidence_scores[relation.evidence_id],
+                )
+        for claim in package.claims:
+            for evidence_id in (*claim.evidence_ids, *claim.origin_evidence_ids):
+                if evidence_id in evidence_by_id:
+                    claim_relevance_scores[claim.claim_id] = max(
+                        claim_relevance_scores[claim.claim_id],
+                        evidence_scores[evidence_id],
+                    )
 
     selected_claim_ids = {
-        claim_id for claim_id, score in claim_scores.items() if score > 0
+        claim_id for claim_id, score in claim_relevance_scores.items() if score > 0
     }
     selected_evidence_ids = {
         evidence_id for evidence_id, score in evidence_scores.items() if score > 0
@@ -104,10 +155,24 @@ def retrieve_for_question(package: KnowledgePackage, question: str) -> Retrieved
             selected_evidence_ids.update(claim.evidence_ids)
             selected_evidence_ids.update(claim.origin_evidence_ids)
 
-    ranked_claims = sorted(
-        (claims_by_id[cid] for cid in selected_claim_ids if cid in claims_by_id),
-        key=lambda claim: (claim_scores.get(claim.claim_id, 0), claim.claim_id),
-        reverse=True,
+    claims_with_valid_support = {
+        relation.claim_id
+        for relation in package.claim_evidences
+        if relation.claim_id in claims_by_id
+        and relation.evidence_id in evidence_by_id
+        and relation.relation == "supports"
+        and relation.review_status == "accepted"
+    }
+    relevant_claims = [
+        claims_by_id[claim_id]
+        for claim_id in selected_claim_ids
+        if claim_id in claims_by_id and claim_relevance_scores[claim_id] > 0
+    ]
+    ranked_claims = _rank_claims(
+        relevant_claims,
+        claim_relevance_scores,
+        claims_with_valid_support,
+        len(query_tokens),
     )[:_MAX_CLAIMS]
     included_claim_ids = {claim.claim_id for claim in ranked_claims}
 
@@ -138,7 +203,7 @@ def retrieve_for_question(package: KnowledgePackage, question: str) -> Retrieved
     # Bound claims to those with a selected evidence relation or direct text match.
     ranked_claims = [
         claim for claim in ranked_claims
-        if claim_scores.get(claim.claim_id, 0) > 0
+        if claim_relevance_scores.get(claim.claim_id, 0) > 0
         or any(
             relation.claim_id == claim.claim_id and relation.evidence_id in included_evidence_ids
             for relation in package.claim_evidences

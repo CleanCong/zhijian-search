@@ -117,7 +117,7 @@ def test_retrieval_requires_minimum_overlap_and_score():
     package = KnowledgePackage(
         package_id="kp_threshold",
         query="",
-        claims=[Claim(claim_id="cl_threshold", claim_text="阈值测试主张")],
+        claims=[Claim(claim_id="cl_threshold", claim_text=evidence.content)],
         evidence=[evidence],
         claim_evidences=[
             ClaimEvidence(
@@ -133,6 +133,86 @@ def test_retrieval_requires_minimum_overlap_and_score():
 
     assert below_threshold.evidence == []
     assert at_threshold.evidence == [evidence]
+
+
+def test_tied_claims_prioritize_valid_support_without_admitting_irrelevant_claims():
+    question = "天空为什么是蓝色"
+    relevant_claims = [
+        Claim(
+            claim_id=f"cl_a_{index:02}",
+            claim_text=question,
+            evidence_status="supported",
+        )
+        for index in range(8)
+    ]
+    critical_claim = Claim(
+        claim_id="cl_z_critical",
+        claim_text=question,
+        evidence_status="supported",
+    )
+    unrelated_claim = Claim(
+        claim_id="cl_zz_unrelated",
+        claim_text="海水为什么是咸的",
+        evidence_status="supported",
+    )
+    evidences = [
+        Evidence(
+            evidence_id="ev_valid_support",
+            source_type="web",
+            content="瑞利散射使晴朗天空呈现蓝色",
+            content_type="web_snippet",
+        ),
+        Evidence(
+            evidence_id="ev_pending_support",
+            source_type="web",
+            content="未采纳的候选关系",
+            content_type="web_snippet",
+        ),
+        Evidence(
+            evidence_id="ev_unrelated_support",
+            source_type="web",
+            content=question,
+            content_type="web_snippet",
+        ),
+    ]
+    relations = [
+        ClaimEvidence(
+            claim_id=claim.claim_id,
+            evidence_id="ev_pending_support",
+            relation="supports",
+            review_status="pending",
+        )
+        for claim in relevant_claims
+    ]
+    relations.extend([
+        ClaimEvidence(
+            claim_id=critical_claim.claim_id,
+            evidence_id="ev_valid_support",
+            relation="supports",
+            review_status="accepted",
+        ),
+        ClaimEvidence(
+            claim_id=unrelated_claim.claim_id,
+            evidence_id="ev_unrelated_support",
+            relation="supports",
+            review_status="accepted",
+        ),
+    ])
+    package = KnowledgePackage(
+        package_id="kp_tied_claims",
+        query=question,
+        claims=[*relevant_claims, critical_claim, unrelated_claim],
+        evidence=evidences,
+        claim_evidences=relations,
+    )
+
+    context = retrieve_for_question(package, question)
+    returned_ids = {claim.claim_id for claim in context.claims}
+
+    assert len(context.claims) == 8
+    assert critical_claim.claim_id in returned_ids
+    assert unrelated_claim.claim_id not in returned_ids
+    assert "ev_valid_support" in {item.evidence_id for item in context.evidence}
 
 
 def test_api_retriever_delegates_to_package_only_search():

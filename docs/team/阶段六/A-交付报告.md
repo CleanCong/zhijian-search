@@ -17,8 +17,9 @@
 
 ## 测试
 
-阶段六全量后端回归：`522 passed, 1 skipped`（另有 Starlette/httpx deprecation warning）。
-定向回归：`27 passed`。本次测试由当前工作区实际执行；不沿用历史回归数字。
+阶段六全量后端回归：`523 passed, 1 skipped`（另有 Starlette/httpx deprecation warning）。
+跳过项为 `tests/test_audio_probe.py:139`，原因是可选开发依赖 mutagen 未安装；
+本次测试由当前工作区实际执行。
 
 ## M3-1 真实生成与溯源证据
 
@@ -39,3 +40,10 @@ Glossary 6 条、Analogy 1 条（2 条 limitations）、RelatedQuestion 7 条（
   `needs_review` 及原始关系，未被本次人工审计回写。
 - 不覆盖早期 A 规划中的 MDE、语义/混合检索对照、质量验收器等范围；本期冻结的
   01-A 任务书明确只要求 A-1 与 A-2。
+
+## A-3 / A-4 固定离线复核
+
+4. **A-3 Claim 排序**：在相关度过滤后，把包内存在 accepted `supports` 关系的候选作为同分/近分排序优先项；支持状态本身不构成有效支持。固定包原问题由 `cl_b1_001` 被截断改为入选，仍返回 8 条；两个对照问题未被该 Claim 污染。排序前后完整 ID、被换出的 `cl_b2_013` 和筛选设计见 [A-3 排序修复](./A-3排序修复.md)。
+5. **A-4 可疑 refutes**：复核 `cl_b2_001` 的来源原文及 `ev_zh_0029` 的反向表述后，结论是关系分类有依据；争议来自 credibility 全空导致的来源同权准入风险。本次未改固定包、抽取或关系；完整链路和范围说明见 [A-4 复核结论](./A-4-refutes复核结论.md)。
+
+A-3 定向排序及追问 API 回归：`8 passed`。A-3/A-4 本轮全量回归为 `523 passed, 1 skipped`；C 负责固定任务的真实环境复验。

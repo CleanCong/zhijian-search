@@ -1,5 +1,6 @@
 import { usePlayer } from './usePlayer'
 import { AUDIO_STATUS_LABEL, canRetryAudio } from './audioSync'
+import { track } from '../../analytics/events'
 import type { Depth, Script } from '../../types/ui'
 
 const DEPTHS: { key: Depth; label: string }[] = [
@@ -29,6 +30,17 @@ export default function Player({
   const scene = player.currentScene
   const status = player.audioStatus
   const showRetry = canRetryAudio(status)
+
+  const togglePlay = () => {
+    // 只在「暂停 → 播放」记一次；切帧、切深度、重试都不算打开讲解。
+    if (!player.playing) {
+      track('explanation_opened', {
+        scene_index: player.currentIndex,
+        depth: player.depth,
+      })
+    }
+    player.togglePlay()
+  }
 
   return (
     <section className="player" aria-label="讲解播放器">
@@ -112,7 +124,7 @@ export default function Player({
       </div>
 
       <div className="player-controls">
-        <button type="button" className="play-button" onClick={player.togglePlay}>
+        <button type="button" className="play-button" onClick={togglePlay}>
           {player.playing ? '暂停' : '播放'}
         </button>
         <span className="frame-count">

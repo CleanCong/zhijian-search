@@ -19,6 +19,7 @@ import {
   type GenerationResult,
 } from './api/generation'
 import { ApiError } from './api/client'
+import { setEventContext, track } from './analytics/events'
 import { readTaskIdFromSearch, writeTaskIdToUrl } from './taskUrl'
 import type { Depth, Script } from './types/ui'
 import { normalizeScriptMap } from './types/ui'
@@ -40,18 +41,26 @@ export default function App() {
   const [failedKind, setFailedKind] = useState<'generate' | 'restore' | ''>('')
   const cancelled = useRef(false)
 
-  useEffect(
-    () => () => {
+  // StrictMode 开发模式会「挂载→清理→再挂载」，清理时把 cancelled 置 true，
+  // 若挂载时不重置，第二次挂载的恢复任务会被误判为已取消而卡在 loading。
+  // 生产构建不双重挂载，此重置无副作用。
+  useEffect(() => {
+    cancelled.current = false
+    return () => {
       cancelled.current = true
-    },
-    [],
-  )
+    }
+  }, [])
 
   /** 取结果并填回；提交与刷新恢复共用。播放器天然从第 0 帧开始。 */
   const loadResult = useCallback(async (id: string) => {
     setStageLabel('正在取结果…')
     const r = await getResult(id)
     if (cancelled.current) return
+    // 埋点上下文：后续来源/争议/追问/反馈事件都带上真实 task 与包 ID。
+    setEventContext({
+      task_id: id,
+      package_id: (r.package as { package_id?: string } | undefined)?.package_id ?? '',
+    })
     setResult(r)
     setPhase('done')
   }, [])
@@ -78,6 +87,8 @@ export default function App() {
       const q = raw.trim()
       if (!q || phase === 'running') return
 
+      // 校验通过才埋点：空串 / 生成中不记，避免把误触算成真实提问。
+      track('question_submitted', { depth: 'beginner', query_len: q.length })
       cancelled.current = false
       setPhase('running')
       setError('')

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { askQuestion, type AskAnswer } from '../../api/dialogue'
 import { ApiError, isRetryable } from '../../api/client'
+import { track } from '../../analytics/events'
 import type { Claim, Evidence } from '../../types/package'
 import AnswerView from './AnswerView'
 
@@ -78,6 +79,12 @@ export default function QuestionPanel({
         // 后端过渡占位不是答案，不能当「有依据」的结论展示。
         setNotice('追问服务仍在接入中，暂时没有可用答案。')
       } else {
+        // 成功拿到真实答案才记；未开放 / 失败 / 占位都不算一次追问完成。
+        track('followup_submitted', {
+          relation: data.grounding,
+          in_package: data.claim_ids.length > 0,
+          query_len: question.length,
+        })
         setAnswer(data)
       }
     } catch (exc) {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sourceTypeOf, track } from '../../analytics/events'
 import type { Claim, ClaimEvidence, Evidence } from '../../types/package'
 import type { TraceBudget } from '../../types/trace'
 import {
@@ -37,6 +38,20 @@ export default function ClaimCard({
   const [expanded, setExpanded] = useState(!defaultCollapsed)
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const sources = getClaimEvidence(claim, allEvidence, allLinks)
+
+  /** 只记「主动展开来源」这一个动作，收起不记；首屏已展开的不算用户查看。 */
+  const toggleSources = () => {
+    if (!sourcesOpen && sources.length > 0) {
+      const primary = sources[0].item
+      track('source_viewed', {
+        source_type: sourceTypeOf(primary.url),
+        evidence_id: primary.evidence_id,
+        source_count: sources.length,
+        claim_id: claim.claim_id,
+      })
+    }
+    setSourcesOpen((v) => !v)
+  }
 
   // 分析完整性是独立维度：不重算 evidence_status，只决定标签显隐与附加说明。
   // 真实任务 Trace 失败时 budget 为 null → 不显示任何完整性标注，也不回退 demo。
@@ -94,7 +109,7 @@ export default function ClaimCard({
           <button
             type="button"
             className="source-toggle"
-            onClick={() => setSourcesOpen((v) => !v)}
+            onClick={toggleSources}
             aria-expanded={sourcesOpen}
           >
             {sourcesOpen ? '收起来源' : `查看来源（${sources.length}）`}

@@ -879,6 +879,111 @@
   color: var(--ink-faint) !important;
 }
 
+/* 反馈入口：复用 mini-block，折叠态保持安静，展开才出现表单。 */
+.feedback-block > summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--ink-soft);
+  list-style: none;
+}
+
+.feedback-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.feedback-block > summary::before {
+  content: '＋';
+  display: inline-block;
+  width: 18px;
+  color: var(--accent);
+}
+
+.feedback-block[open] > summary::before {
+  content: '－';
+}
+
+.feedback-hint {
+  margin: 10px 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.feedback-row > span {
+  flex: 0 0 92px;
+}
+
+.feedback-row select,
+.feedback-row textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.feedback-row textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.feedback-rating {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.feedback-rating button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.feedback-rating button.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.feedback-submit {
+  padding: 8px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+
+.feedback-submit:disabled {
+  border-color: var(--line);
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.feedback-sent {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+
 @media (max-width: 600px) {
   .conclusion-text {
     font-size: 20px;

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sourceTypeOf, track } from '../../analytics/events'
 import type {
   Claim,
   ClaimEvidence,
@@ -45,6 +46,28 @@ export default function ControversyPanel({
   const isWeakView = (viewClaimIds: string[]) =>
     viewClaimIds.some((id) => claimById.get(id)?.display_confidence === 'low')
 
+  /** 展开争议观点：记一次争议展开；依据里的首条来源记一次查看来源。 */
+  const openViewpoint = (index: number, viewClaims: Claim[]) => {
+    if (openIndex === index) {
+      setOpenIndex(null)
+      return
+    }
+    track('controversy_expanded', {
+      controversy_id: controversy.controversy_id,
+      viewpoint_count: controversy.viewpoints.length,
+    })
+    const primary = viewClaims
+      .flatMap((claim) => getClaimEvidence(claim, allEvidence, allLinks))
+      .find((entry) => Boolean(entry.item.url))
+    if (primary) {
+      track('source_viewed', {
+        source_type: sourceTypeOf(primary.item.url),
+        evidence_id: primary.item.evidence_id,
+      })
+    }
+    setOpenIndex(index)
+  }
+
   return (
     <div className="controversy-card">
       <h3>
@@ -80,7 +103,7 @@ export default function ControversyPanel({
               <button
                 type="button"
                 className="viewpoint-toggle"
-                onClick={() => setOpenIndex(expanded ? null : index)}
+                onClick={() => openViewpoint(index, viewClaims)}
                 aria-expanded={expanded}
               >
                 {expanded ? '收起细节' : weak ? '为什么被收起？点开看依据' : '看这一方的依据'}

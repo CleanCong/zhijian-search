@@ -9,6 +9,7 @@ import { normalizeBudget, type TraceBudget } from '../../types/trace'
 import AnalogyPanel from './AnalogyPanel'
 import ClaimCard from './ClaimCard'
 import ControversyPanel from './ControversyPanel'
+import FeedbackPanel from './FeedbackPanel'
 import GlossaryList from './GlossaryList'
 import QuestionPanel, { type QuestionPrefill } from './QuestionPanel'
 import {
@@ -239,6 +240,9 @@ export default function KnowledgePanel({
           </ul>
         </section>
       )}
+
+      {/* 反馈入口：当前包内提交，只走 feedback_submitted 事件 */}
+      <FeedbackPanel />
     </div>
   )
 }
